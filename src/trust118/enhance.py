@@ -9,10 +9,19 @@ from . import config
 
 
 def normalize(img):
-    """Percentile normalisation used by the starter detector."""
+    """Percentile normalisation used by the starter detector.
+
+    On clean, sparse images the background fills more than 99 % of the pixels, so the 1st and
+    99th percentiles coincide; min-max scaling is used then. A constant image maps to zeros.
+    """
     img = np.asarray(img, float)
     lo, hi = np.percentile(img, [1, 99])
-    return (img - lo) / max(hi - lo, 1e-12)
+    span = img.max() - img.min()
+    if span <= 0:
+        return np.zeros_like(img)
+    if hi - lo < 1e-3 * span:
+        lo, hi = img.min(), img.max()
+    return (img - lo) / (hi - lo)
 
 
 def noise_sigma(x):

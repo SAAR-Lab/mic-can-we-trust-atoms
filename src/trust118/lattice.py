@@ -12,6 +12,8 @@ def estimate_spacing(x, rmin=4, rmax=30, default=8.0):
     x = x - gaussian_filter(x, 8)
     f = np.fft.fft2(x)
     ac = np.fft.fftshift(np.real(np.fft.ifft2(np.abs(f) ** 2)))
+    if not np.isfinite(ac).all() or ac.max() <= 0:  # flat or non-finite image: no lattice signal
+        return default
     ac /= ac.max()
     c = np.array(ac.shape) // 2
     yy, xx = np.indices(ac.shape)

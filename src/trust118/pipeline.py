@@ -71,7 +71,8 @@ def _learned_enhance(ds_name, ds_dir, df, methods, log):
         for batch in _batches(items, config.GPU_BATCH):
             outs = nets.apply_batch(net, [a for _, a in batch])
             for ((iid, v, back), _), y in zip(batch, outs):
-                st.save(("enh", m, v, iid), y=back(y).astype(np.float16))
+                y = np.nan_to_num(back(y), nan=0.0, posinf=0.0, neginf=0.0)
+                st.save(("enh", m, v, iid), y=y.astype(np.float32))
         if log:
             print(f"  learned enhancer {m}: {len(todo)} images on {dev}", flush=True)
 
@@ -95,7 +96,9 @@ def _process(job):
         else:
             xp, back = _variant_input(x, v, iid)
             y = back(enhance(method, xp))
-            st.save(("enh", method, v, iid), y=y.astype(np.float16))
+            if not np.isfinite(y).all():  # never let one degenerate output stop the run
+                y = np.nan_to_num(y, nan=0.0, posinf=0.0, neginf=0.0)
+            st.save(("enh", method, v, iid), y=y.astype(np.float32))
         for d in dets:
             if not st.has("det", d, method, v, iid):
                 _save_det(st, d, method, v, iid, detect.run(d, y))
