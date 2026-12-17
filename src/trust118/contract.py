@@ -7,6 +7,7 @@ an image without detections is one row with blank x and y.
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -41,9 +42,26 @@ def write_predictions(path, rows):
     return path
 
 
+def _subset_dataset(ds_dir, pred_csv, dest):
+    """Starter-format copy holding only the predicted images (smoke mode only: the official
+    evaluator requires a prediction for every image of the split)."""
+    ds_dir, dest = Path(ds_dir), Path(dest)
+    ids = set(pd.read_csv(pred_csv, usecols=["image_id"]).image_id.astype(str))
+    man = pd.read_csv(ds_dir / "manifest.csv", dtype=str, keep_default_na=False)
+    man = man[man.image_id.isin(ids)]
+    for f in man.file:
+        (dest / f).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ds_dir / f, dest / f)
+    man.to_csv(dest / "manifest.csv", index=False)
+    shutil.copyfile(ds_dir / "metadata.json", dest / "metadata.json")
+    return dest
+
+
 def official_evaluate(ds_dir, pred_csv, out_dir, split="test", method=None):
     """Run `python -m atoms_challenge.cli evaluate` and return its summary.json."""
-    cmd = [sys.executable, "-m", "atoms_challenge.cli", "evaluate", "--data", str(ds_dir),
+    if config.MAX_SCENES:
+        ds_dir = _subset_dataset(ds_dir, pred_csv, Path(out_dir) / "_smoke_dataset")
+    cmd =[sys.executable, "-m", "atoms_challenge.cli", "evaluate", "--data", str(ds_dir),
            "--predictions", str(pred_csv), "--out", str(out_dir), "--split", split]
     if method:
         cmd += ["--method", method]

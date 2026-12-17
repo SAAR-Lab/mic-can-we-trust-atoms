@@ -307,6 +307,8 @@ def _wei_materials(D):
             rows.append(m)
     df = pd.DataFrame(rows)
     df["image_id"] = "wei-" + df["key"].astype(str)
+    # the source spells the unit with the angstrom sign (U+212B); use a plain ASCII name
+    df = df.rename(columns={c: "dose_e_per_A2" for c in df.columns if c.lower().startswith("dose")})
     return df, meta
 
 
@@ -329,7 +331,7 @@ def stage_transfer(workers):
         if name == WEI:
             mat, _ = _wei_materials(D)
             mat["material"] = mat["Material_orientation"].str.split("[").str[0]
-            per = img_all.merge(mat[["image_id", "material", "Material_orientation", "dose_e-/Å²"]],
+            per = img_all.merge(mat[["image_id", "material", "Material_orientation", "dose_e_per_A2"]],
                                 on="image_id", how="left")
             man = manifest(D)[["image_id", "pixel_size_nm"]]
             per = per.merge(man, on="image_id", how="left")
