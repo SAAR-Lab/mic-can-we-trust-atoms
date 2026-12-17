@@ -200,7 +200,8 @@ def build(out: Path, N: dict, figs: dict) -> Path:
     lab = lambda m, d: (f"{'raw' if m == 'raw' else ENHANCER_NAMES[m]} + {d}" if d in ("v1", "v2") else
                         {"plseg": "ParticleLocSeg on raw", "heat": "heatmap U-Nets on raw"}[d])
     para(doc, [("Transfer to the 10 experimental images (frozen). ", True),
-               f"The U-Net trained only on simulation transfers; classical denoisers bring nothing; detector v2 "
+               f"The U-Net trained only on simulation improves positions; its F1 gain at 2 px is within the "
+               f"intervals; classical denoisers bring nothing; detector v2 "
                f"falls to F1 {N['exp_v2_raw_f1']:.2f}. The median reference-to-fit distance is "
                f"{N['annotation_floor']:.3f} px: smaller errors cannot be resolved."], after=2)
     table(doc, ["Track", "F1 [95 % interval]", "Error (px)", "F1 at 0.5 px"],

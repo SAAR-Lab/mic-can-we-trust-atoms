@@ -77,10 +77,10 @@ def notes(N) -> list[str]:
         "detector's false positives, and destroy as many true columns as they rescue.",
         f"Against the physical limit, the raw position spread is {bv.get(('raw', 3), 0):.1f} times the "
         f"Cramer-Rao bound. The U-Net brings it down to {bv.get(('unet_sbd', 3), 0):.0f}: it repairs a weak "
-        f"estimator, it adds no information. A learned detector on the raw image does even better: {pl['f1']:.2f}.",
-        f"On ten real images, the U-Net trained only on simulation still helps: {eu['f1']:.3f} against "
-        f"{er['f1']:.3f}, and {eu['f1_05']:.2f} against {er['f1_05']:.2f} at a strict half-pixel tolerance. "
-        "Classical denoisers bring nothing.",
+        f"estimator, it adds no information. A learned detector on the raw image does even better: {pl['f1']:.2f}, and so does our own, trained only on our scenes.",
+        f"On ten real images, the U-Net trained only on simulation improves positions: {eu['err']:.2f} against "
+        f"{er['err']:.2f} pixel error, and F1 {eu['f1_05']:.2f} against {er['f1_05']:.2f} at a strict half pixel. At "
+        "the official tolerance, the F1 gain is within noise. Classical denoisers bring nothing.",
         f"For trust, each image gets a calibrated probability of success, with no reference needed. It detects "
         f"failures with AUROC {raw['auroc']:.2f}, against {raw['auroc_starter']:.2f} for the starter heuristic. At "
         f"75 percent coverage, the reliable yield is {oy.get(0.75, (0, 0))[0]:.2f} against {ry.get(0.75, 0):.2f}. "
@@ -143,7 +143,7 @@ def description(N) -> str:
     return ("Does denoising improve atomic-column measurement in STEM? Nine enhancers, one fixed detector, per-column "
             f"error attribution. On 4848 synthetic images F1 rises from {raw['f1']:.3f} to {main['f1']:.3f} "
             "(supervised U-Net), but classical denoisers mostly remove false positives; only learned ones reach "
-            f"the Cramer-Rao bound. 10 real images: {eu['f1']:.3f} vs {er['f1']:.3f}. A calibrated P(F1>=0.8) "
+            f"the Cramer-Rao bound. 10 real images: error {eu['err']:.2f} vs {er['err']:.2f} px. A calibrated P(F1>=0.8) "
             f"flags failures with AUROC {raw['auroc']:.2f} (starter {raw['auroc_starter']:.2f}).")
 
 

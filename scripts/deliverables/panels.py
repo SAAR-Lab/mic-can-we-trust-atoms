@@ -88,16 +88,35 @@ def hero(out: Path, data: Path) -> tuple[Path, str]:
         fig.savefig(out)
         plt.close(fig)
         return out, "Experimental STEM image (ParticleLocSeg) with its reference columns"
-    clean, ref, rng = _lattice(n=72)
+    from scipy.ndimage import gaussian_filter
+    from atoms_challenge.baseline import predict
+    clean, ref, rng = _lattice()
     noisy = clean + rng.normal(0, 0.32, clean.shape)
+    n = noisy.shape[1]
+    half = n // 2
+    smooth = gaussian_filter(noisy, 2.0)
+    show = np.concatenate([(noisy - noisy.mean()) / noisy.std(), (smooth - smooth.mean()) / smooth.std()], axis=1)
+    show = np.concatenate([show[:, :half], show[:, n + half:]], axis=1)
     fig = plt.figure(figsize=(6, 6), dpi=220)
     ax = fig.add_axes([0, 0, 1, 1])
-    ax.imshow(noisy, cmap="gray")
-    ax.scatter(ref[:, 0], ref[:, 1], s=120, facecolors="none", edgecolors=REF, linewidths=1.2)
+    ax.imshow(show, cmap="gray", vmin=-2, vmax=3)
+    for img, sigma, side in ((noisy, 0.0, 0), (noisy, 2.0, 1)):
+        xy = predict(img, sigma, 4, 0.25)["xy"]
+        keep = (ref[:, 0] < half) if side == 0 else (ref[:, 0] >= half)
+        r = ref[keep]
+        d = np.hypot(*(r[:, None, :] - xy[None, :, :]).transpose(2, 0, 1)).min(1) if len(xy) else np.full(len(r), 9e9)
+        ax.scatter(r[:, 0], r[:, 1], s=150, facecolors="none", edgecolors=REF, linewidths=1.3)
+        lost = r[d > 2.0]
+        ax.scatter(lost[:, 0], lost[:, 1], s=260, facecolors="none", edgecolors=BAD, linewidths=2.6)
+    ax.axvline(half - 0.5, color="white", lw=2)
+    for x, t in ((half * 0.5, "raw"), (half * 1.5, "smoothed")):
+        ax.text(x, 3, t, color="white", ha="center", va="top", fontsize=15, fontweight="bold",
+                bbox=dict(facecolor="black", alpha=0.55, edgecolor="none", pad=3))
+    ax.set_xlim(-0.5, n - 0.5)
     ax.set_axis_off()
     fig.savefig(out)
     plt.close(fig)
-    return out, "Toy noisy lattice with its reference columns (illustration)"
+    return out, "Toy lattice, raw | smoothed: cyan = reference, red = missed (illustration)"
 
 
 def body(src: Path, out: Path, top_frac: float) -> Path:

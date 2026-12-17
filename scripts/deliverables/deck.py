@@ -272,8 +272,9 @@ def s5_precision(prs, N, figs):
             for k in keys if k in tr]
     yb = grid(s, x, 1.8, cols, data, rh=0.38, size=10.5, bold_col=0)
     card(s, x, yb + 0.25, w, 2.2, VIOLET, "Raw is the best input for a strong detector",
-         "For both learned detectors every enhancer placed before them lowers F1 slightly. Enhancement helps a weak "
-         "fixed detector, not a strong learned one.", body_size=11.5, title_size=13)
+         "Our own heatmap U-Nets, trained only on our training scenes, match ParticleLocSeg, and every enhancer "
+         "placed before either lowers F1 slightly. Enhancement helps a weak fixed detector, not a strong learned "
+         "one.", body_size=11.5, title_size=13)
     text(s, x, yb + 2.6, w, 0.6, "ParticleLocSeg was published by the dataset's authors: separate, declared track.",
          size=9.5, color=MUTED)
 
@@ -294,9 +295,9 @@ def s6_transfer(prs, N, figs):
     x, w = 8.3, 4.43
     u = next(t for t in N["exp_tracks"] if t["method"] == N["main_method"] and t["detector"] == N["main_detector"])
     r = next(t for t in N["exp_tracks"] if t["method"] == "raw" and t["detector"] == "v1")
-    card(s, x, 1.5, w, 1.75, GREEN, "The U-Net transfers",
-         f"F1 {u['f1']:.3f} vs {r['f1']:.3f} raw; clearest at a strict 0.5 px tolerance: {u['f1_05']:.2f} vs "
-         f"{r['f1_05']:.2f}.", body_size=11.5, title_size=13)
+    card(s, x, 1.5, w, 1.75, GREEN, "Positions improve, F1 within noise",
+         f"Error {u['err']:.2f} vs {r['err']:.2f} px; F1 at 0.5 px {u['f1_05']:.2f} vs {r['f1_05']:.2f}. At 2 px, "
+         f"{u['f1']:.3f} vs {r['f1']:.3f}: the intervals overlap.", body_size=11.5, title_size=13)
     card(s, x, 3.4, w, 1.6, ORANGE, "Classical denoisers do not",
          f"Gaussian, BM3D, NLM: at or below raw. Detector v2, tuned on simulation, falls to F1 "
          f"{N['exp_v2_raw_f1']:.2f}.", body_size=11.5, title_size=13)
