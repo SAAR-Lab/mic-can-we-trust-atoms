@@ -76,6 +76,17 @@ Every stage resumes from the cache after an interruption.
 | `transfer` | frozen; experimental, then Wei | same, plus tolerance sweep, annotation floor, per-material and 0.5 angstrom results |
 | `report` | result files | `results/figures/*.png` |
 
+## Deliverables
+
+Built from the result files by `python scripts/build_deliverables.py` (default: `results/`, else the latest
+`reports/run*`; run 1 is in `reports/run1/`). Numbers are never typed by hand: rerun after a new run.
+
+| File | Content |
+|---|---|
+| `docs/Can_We_Trust_The_Atoms_Presentation.pptx` / `.pdf` | 8-slide deck |
+| `docs/Can_We_Trust_The_Atoms_Write-Up.pdf` / `.docx` | two-page write-up |
+| `docs/trust118_pipeline.excalidraw`, `docs/trust118_trust_layer.excalidraw` | editable method figures (open on excalidraw.com), with `.svg` / `.png` |
+
 ## Data and models (declared)
 
 * ParticleLocSeg data and localisation-network weights: H. Eliasson, Zenodo
