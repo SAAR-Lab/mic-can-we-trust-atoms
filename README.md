@@ -1,5 +1,11 @@
 # Can we trust the atoms? (Microscopy Hackathon 3, challenge 1.18)
 
+[![Open In Kaggle](https://kaggle.com/static/images/open-in-kaggle.svg)](https://kaggle.com/kernels/welcome?src=https://github.com/SAAR-Lab/mic-can-we-trust-atoms/blob/main/notebooks/notebook_defi118_complet.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/SAAR-Lab/mic-can-we-trust-atoms/blob/main/notebooks/notebook_defi118_complet.ipynb)
+
+The badges open `notebooks/notebook_defi118_complet.ipynb`. On Kaggle, enable *Internet* and a
+*GPU* accelerator in the notebook settings; on Colab, choose a GPU runtime. Then run all cells.
+
 Does image enhancement improve the **measurement** of atomic columns, and can we tell, image by
 image and column by column, **when it fails**?
 

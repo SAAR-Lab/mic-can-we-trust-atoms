@@ -23,17 +23,19 @@ attributed to the detector, the noise or the enhancer; a calibrated probability 
 meets F1 >= 0.8, a column-level probability and error bound, and a one-sided domain guard; all
 choices frozen on development scenes before any evaluation image is opened.
 
-*Runs end to end from an empty environment. On Kaggle, enable Internet and a GPU accelerator.*"""),
+*Runs end to end from an empty environment. On Kaggle, enable Internet and a GPU accelerator; on Colab, choose a GPU runtime.*"""),
     md("## 0. Setup"),
     code("""import os, sys, subprocess, pathlib
 
 REPO_URL = "https://github.com/SAAR-Lab/mic-can-we-trust-atoms"
 ON_KAGGLE = pathlib.Path("/kaggle/working").exists()
+ON_COLAB = "google.colab" in sys.modules
+ON_CLOUD = ON_KAGGLE or ON_COLAB
 MAX_SCENES = None      # e.g. 3 for a quick smoke run; None = full challenge data
 WORKERS = os.cpu_count()
 
-if ON_KAGGLE:
-    WORK = pathlib.Path("/kaggle/working/mic-can-we-trust-atoms")
+if ON_CLOUD:
+    WORK = pathlib.Path("/kaggle/working" if ON_KAGGLE else "/content") / "mic-can-we-trust-atoms"
     if not WORK.exists():
         url = REPO_URL
         try:  # private repository: add a Kaggle secret named GITHUB_TOKEN
@@ -50,7 +52,7 @@ os.chdir(WORK)
 for p in (WORK / "src", WORK / "starter" / "src"):
     sys.path.insert(0, str(p))
 os.environ["TRUST118_WORK"] = str(WORK)
-if ON_KAGGLE:  # bulky data and cache outside /kaggle/working (saved output, size and file-count limits)
+if ON_CLOUD:  # bulky data and cache outside the working folder (saved output, size and file-count limits)
     os.environ["TRUST118_DATA"] = "/tmp/trust118/data"
     os.environ["TRUST118_CACHE"] = "/tmp/trust118/cache118"
 if MAX_SCENES:
