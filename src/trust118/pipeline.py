@@ -46,13 +46,18 @@ def _save_det(st, d, method, v, iid, r):
 
 
 def _batches(items, size):
-    """Group (key, array) items by shape, then cut into batches."""
+    """Group (key, array) items by shape, then cut into batches.
+
+    `size` images of 128 x 128 pixels set the memory budget; larger images (Wei goes up to
+    several hundred pixels a side) get proportionally fewer images per batch."""
+    budget = size * 128 * 128
     by_shape = {}
     for key, arr in items:
         by_shape.setdefault(arr.shape, []).append((key, arr))
-    for group in by_shape.values():
-        for i in range(0, len(group), size):
-            yield group[i:i + size]
+    for shape, group in by_shape.items():
+        n = max(1, min(size, budget // int(np.prod(shape))))
+        for i in range(0, len(group), n):
+            yield group[i:i + n]
 
 
 # ---------------------------------------------------------------- pass 1

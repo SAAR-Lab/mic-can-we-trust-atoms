@@ -116,12 +116,15 @@ def interpretation(r):
     acc = L["acceptance"]
     if acc:
         if acc["threshold"] is None:
-            out.append("5. No acceptance threshold could be certified at 5 % risk with 95 % probability on "
-                       "dev-calib scenes: the guarantee is reported as not achieved.")
+            targets = ", ".join(f"{a:.0%}" for a in acc.get("targets", [0.05]))
+            out.append(f"5. No acceptance threshold could be certified at any pre-registered risk target "
+                       f"({targets}) with 95 % probability on dev-calib scenes: the guarantee is reported "
+                       "as not achieved.")
         else:
             out.append(f"5. The acceptance threshold certified on dev-calib ({acc['threshold']}) accepts "
                        f"{acc['coverage']:.1%} of evaluation images with an accepted failure rate of "
-                       f"{(acc['accepted_failure_rate'] or 0):.1%} (target {acc['target']:.0%}).")
+                       f"{(acc['accepted_failure_rate'] or 0):.1%} (certified target {acc['target']:.0%}, "
+                       f"probability {1 - acc['delta']:.0%}).")
     cc = L["columns"]
     if cc is not None and len(cc):
         c = cc[cc.detector == d].iloc[0]

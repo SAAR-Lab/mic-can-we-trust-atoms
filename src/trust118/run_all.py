@@ -169,12 +169,17 @@ def stage_develop(workers):
     m = A.load_confidence(choice["detector"])
     oof = m["image"].oof
     oof = oof[oof.method == choice["method"]]
-    ltt = selective.ltt_threshold(oof.conf.values, oof.fail.values, oof.group_id.values)
+    ltt = selective.certify(oof.conf.values, oof.fail.values, oof.group_id.values)
     choice["acceptance_threshold"] = ltt["threshold"]
+    choice["acceptance_alpha"] = ltt["alpha"]
     choice["col_methods"] = list(col_methods)
     ltt["table"].to_csv(config.OUT / "ltt_dev_calib.csv", index=False)
-    log(f"Learn-then-Test threshold on dev-calib (out-of-fold): {ltt['threshold']} "
-        f"({ltt['n_groups']} scenes, Bonferroni level {ltt['level']:.4f})")
+    head = f"Learn-then-Test on dev-calib (out-of-fold, {ltt['n_groups']} scenes, targets {ltt['alphas']}): "
+    if ltt["threshold"] is None:
+        log(head + "no threshold certified")
+    else:
+        log(head + f"threshold {ltt['threshold']} certifies a failure rate <= {ltt['alpha']} among accepted "
+            f"images with probability >= {1 - ltt['delta']:.2f}")
     rec = freeze.write(choice)
     _json(config.OUT / "development_log.json", dict(choice=choice, tuned=tuning.current(), confidence=fit_log))
     log(f"FROZEN at {rec['frozen_at_utc']} fingerprint {rec['fingerprint']}")
@@ -226,7 +231,7 @@ def stage_evaluate(workers):
         threshold=thr, coverage=float(acc.mean()),
         accepted_failure_rate=float((main.f1[acc] < config.FAIL_F1).mean()) if acc.any() else None,
         reliable_yield=float(((main.f1 >= config.FAIL_F1) & acc).mean()),
-        target=config.RISK_TARGET, delta=config.RISK_DELTA))
+        target=choice.get("acceptance_alpha"), targets=list(config.RISK_TARGETS), delta=config.RISK_DELTA))
     with soft("calibration"):
         # calibration of the image probability on evaluation scenes, per detector and for the main track
         from .confidence import brier, calibration_table

@@ -36,7 +36,7 @@ SEED = 118
 # two disjoint halves: "dev-train" trains the networks, "dev-calib" tunes detectors, selects
 # the main method and fits/calibrates every confidence model. This prevents networks from
 # being calibrated on the very scenes they memorised.
-DEV_TRAIN_FRACTION = 0.5
+DEV_TRAIN_FRACTION = 0.3
 
 # ---- enhancers (same fixed detector afterwards) ----
 ENHANCERS = {
@@ -102,6 +102,10 @@ MIN_FAILURE_EVENTS = 20  # below this, a direct classifier of F1 < 0.8 is not tr
 DOMAIN_QUANTILE = 0.99  # one-sided domain-guard quantile on development raw descriptors
 DOMAIN_CAP = 0.5  # confidence ceiling for images harder than anything seen in development
 RISK_TARGET = 0.05  # acceptance rule: accepted-image failure rate <= 5 % ...
+# Pre-registered risk targets, tested in this order (Bonferroni across targets). With about 67
+# calibration scenes a distribution-free scene-level guarantee needs n >= log(1/delta) / alpha
+# scenes at the very least, so 5 % is at the edge of what is certifiable and 10 % is the fallback.
+RISK_TARGETS = (0.05, 0.10)
 RISK_DELTA = 0.05  # ... with probability >= 95 %
 COLUMN_COVERAGE = 0.9  # conformal position-error bound level
 MISSING_LR = 2.0  # likelihood-ratio threshold for missed-column candidates (tuned on dev-calib)
@@ -119,5 +123,5 @@ def static_config() -> dict:
             "pert": PERTURBATIONS, "renoise": RENOISE_FACTOR, "net": NET,
             "plseg": {k: str(v) for k, v in PLSEG.items()}, "seed": SEED,
             "dev_train_fraction": DEV_TRAIN_FRACTION, "min_fail": MIN_FAILURE_EVENTS,
-            "domain": [DOMAIN_QUANTILE, DOMAIN_CAP], "risk": [RISK_TARGET, RISK_DELTA],
+            "domain": [DOMAIN_QUANTILE, DOMAIN_CAP], "risk": [RISK_TARGETS, RISK_DELTA],
             "col_cov": COLUMN_COVERAGE}

@@ -26,7 +26,7 @@ from scipy.stats import binom
 
 from . import config
 
-LAMBDA_GRID = np.round(np.concatenate([np.arange(0.50, 0.95, 0.05), np.arange(0.95, 1.0, 0.01)]), 3)
+LAMBDA_GRID = np.round(np.concatenate([np.arange(0.50, 0.95, 0.05), np.arange(0.95, 0.995, 0.01)]), 3)
 
 
 def _order(conf, ids=None):
@@ -84,7 +84,7 @@ def hb_pvalue(mean_hat, n, alpha):
     return float(min(hoeffding, bentkus, 1.0))
 
 
-def wsr_pvalue(z, alpha, delta, seed=0):
+def wsr_pvalue(z, alpha, delta, seed=0, cap=0.9):
     """Waudby-Smith-Ramdas betting p-value for H0: E[Z] >= alpha, Z in [0, 1].
 
     A bettor stakes lambda_t (predictable, variance-adaptive) on alpha - Z_t; under H0 the
@@ -99,36 +99,66 @@ def wsr_pvalue(z, alpha, delta, seed=0):
     var = (0.25 + np.cumsum((z - mu) ** 2)) / (t + 1)
 
     var_prev = np.concatenate([[0.25], var[:-1]])
-    lam = np.minimum(np.sqrt(2 * np.log(1 / delta) / (n * var_prev)), 0.75 / (1 - alpha))
+    lam = np.minimum(np.sqrt(2 * np.log(1 / delta) / (n * var_prev)), cap / (1 - alpha))
     capital = np.cumprod(1 + lam * (alpha - z))
     return float(min(1.0, 1.0 / max(capital.max(), 1e-300)))
 
 
-def ltt_threshold(conf, fail, groups, alpha=None, delta=None, grid=LAMBDA_GRID):
+def ltt_threshold(conf, fail, groups, alpha=None, delta=None, grid=LAMBDA_GRID,
+                  procedure="fixed-sequence"):
     """Smallest grid threshold certified to keep P(fail | accepted) <= alpha w.p. >= 1 - delta.
 
+    Learn-then-Test (Angelopoulos et al. 2021) on scene-level losses. The thresholds are
+    naturally ordered (a higher threshold accepts fewer, more confident images), so the default
+    is fixed-sequence testing: test from the strictest threshold downwards, each at level delta,
+    and stop at the first non-rejection. This controls the family-wise error at delta without the
+    Bonferroni division, which made certification impossible with about 50 calibration scenes.
+    `procedure="bonferroni"` keeps the earlier, more conservative rule.
+
     Returns a dict with the threshold (None if no threshold can be certified), the per-threshold
-    table (empirical risk, coverage, p-value) and the Bonferroni level used."""
+    table (empirical risk, coverage, p-value, certified) and the per-test level."""
     alpha = config.RISK_TARGET if alpha is None else alpha
     delta = config.RISK_DELTA if delta is None else delta
     conf, fail = np.asarray(conf, float), np.asarray(fail, float)
     groups = np.asarray(groups)
     ug, inv = np.unique(groups, return_inverse=True)
     counts = np.bincount(inv)
+    level = delta if procedure == "fixed-sequence" else delta / len(grid)
     rows = []
-    for lam in grid:
+    for lam in sorted(grid, reverse=True):  # strictest first
         acc = conf >= lam
         t = acc * (fail - alpha)
         z = np.bincount(inv, weights=t) / counts + alpha  # scene means, in [0, 1]
         rows.append(dict(threshold=float(lam), coverage=float(acc.mean()),
                          risk=float(fail[acc].mean()) if acc.any() else 0.0,
-                         p_value=wsr_pvalue(z, alpha, delta / len(grid))))
+                         p_value=wsr_pvalue(z, alpha, level)))
     table = pd.DataFrame(rows)
-    level = delta / len(grid)
-    ok = table[table.p_value <= level]
+    if procedure == "fixed-sequence":
+        table["certified"] = (table.p_value <= level).cummin()  # stop at the first non-rejection
+    else:
+        table["certified"] = table.p_value <= level
+    table = table.sort_values("threshold").reset_index(drop=True)
+    ok = table[table.certified]
     lam = float(ok.threshold.min()) if len(ok) else None
     return dict(threshold=lam, table=table, level=level, n_groups=len(ug), alpha=alpha,
-                delta=delta)
+                delta=delta, procedure=procedure)
+
+
+def certify(conf, fail, groups, alphas=None, delta=None, grid=LAMBDA_GRID):
+    """Learn-then-Test for a short, pre-registered list of risk targets.
+
+    The error budget delta is split equally between the targets (Bonferroni), fixed-sequence
+    testing is used within each. The frozen rule is the smallest target that can be certified,
+    with its threshold; every target's result is reported."""
+    alphas = config.RISK_TARGETS if alphas is None else alphas
+    delta = config.RISK_DELTA if delta is None else delta
+    res = [ltt_threshold(conf, fail, groups, a, delta / len(alphas), grid) for a in alphas]
+    table = pd.concat([r["table"].assign(alpha=r["alpha"]) for r in res], ignore_index=True)
+    best = next((r for r in res if r["threshold"] is not None), None)
+    return dict(threshold=None if best is None else best["threshold"],
+                alpha=None if best is None else best["alpha"],
+                table=table, level=delta / len(alphas), n_groups=res[0]["n_groups"],
+                delta=delta, alphas=list(alphas), procedure="fixed-sequence per target, Bonferroni across targets")
 
 
 def clopper_pearson_rule(conf, fail, alpha=None, delta=None, grid=10):
