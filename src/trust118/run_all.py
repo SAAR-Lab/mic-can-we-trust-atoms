@@ -20,6 +20,7 @@ Re-running a command resumes where it stopped: every image x method x detector i
 import argparse
 import json
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -50,6 +51,22 @@ def _json(path, obj):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, indent=1, default=float))
+
+
+@contextmanager
+def soft(step):
+    """Run a secondary analysis; on failure, log and record the error and carry on, so that one
+    failing analysis never discards hours of computation. Errors go to results/errors.json."""
+    try:
+        yield
+    except Exception as e:  # noqa: BLE001 - deliberately broad, the error is recorded
+        import traceback
+        log(f"WARNING: {step} failed: {e!r} (recorded in errors.json, run continues)")
+        f = config.OUT / "errors.json"
+        errs = json.loads(f.read_text()) if f.exists() else []
+        errs.append(dict(step=step, error=repr(e), traceback=traceback.format_exc()[-4000:]))
+        _json(f, errs)
+
 
 
 # ---------------------------------------------------------------- prepare
@@ -210,41 +227,47 @@ def stage_evaluate(workers):
         accepted_failure_rate=float((main.f1[acc] < config.FAIL_F1).mean()) if acc.any() else None,
         reliable_yield=float(((main.f1 >= config.FAIL_F1) & acc).mean()),
         target=config.RISK_TARGET, delta=config.RISK_DELTA))
-    # calibration of the image probability on evaluation scenes, per detector and for the main track
-    from .confidence import brier, calibration_table
-    calib = []
-    for det, d in imgs.items():
-        for scope, sub in (("pooled", d), ("main-method", d[d.method == choice["method"]])):
-            y = (sub.f1 >= config.FAIL_F1).astype(float).values
-            t, ece = calibration_table(sub.conf_model.values, y)
-            calib.append(dict(detector=det, scope=scope, ece=ece, brier=brier(sub.conf_model, y),
-                              n=len(sub), failures=int((1 - y).sum())))
-            t.assign(detector=det, scope=scope).to_csv(out / f"reliability_{det}_{scope}.csv", index=False)
-    pd.DataFrame(calib).to_csv(out / "calibration.csv", index=False)
-    # column confidence on evaluation scenes
-    from .confidence import calibration_table as ct
-    crow = []
-    for det, c in cols.items():
-        lab = c.dropna(subset=["is_true"])
-        _, ece = ct(lab.p_true.values, lab.is_true.values)
-        tp = lab[lab.is_true == 1]
-        crow.append(dict(detector=det, ece=ece, bound_coverage=float(np.mean(tp.err <= tp.err_bound)),
-                         target=config.COLUMN_COVERAGE, n_columns=len(lab)))
-    pd.DataFrame(crow).to_csv(out / "column_calibration.csv", index=False)
+    with soft("calibration"):
+        # calibration of the image probability on evaluation scenes, per detector and for the main track
+        from .confidence import brier, calibration_table
+        calib = []
+        for det, d in imgs.items():
+            for scope, sub in (("pooled", d), ("main-method", d[d.method == choice["method"]])):
+                y = (sub.f1 >= config.FAIL_F1).astype(float).values
+                t, ece = calibration_table(sub.conf_model.values, y)
+                calib.append(dict(detector=det, scope=scope, ece=ece, brier=brier(sub.conf_model, y),
+                                  n=len(sub), failures=int((1 - y).sum())))
+                t.assign(detector=det, scope=scope).to_csv(out / f"reliability_{det}_{scope}.csv", index=False)
+        pd.DataFrame(calib).to_csv(out / "calibration.csv", index=False)
+    with soft("column calibration"):
+        # column confidence on evaluation scenes
+        from .confidence import calibration_table as ct
+        crow = []
+        for det, c in cols.items():
+            lab = c.dropna(subset=["is_true"])
+            _, ece = ct(lab.p_true.values, lab.is_true.values)
+            tp = lab[lab.is_true == 1]
+            crow.append(dict(detector=det, ece=ece, bound_coverage=float(np.mean(tp.err <= tp.err_bound)),
+                             target=config.COLUMN_COVERAGE, n_columns=len(lab)))
+        pd.DataFrame(crow).to_csv(out / "column_calibration.csv", index=False)
     # error attribution, threshold-free comparison, bias/variance
     from .study import attribution_table, bias_variance, pr_table
     from .evaluate import average_precision
-    for det in config.FIXED_DETECTORS:
-        attribution_table(LADDER, D, METHODS, det, "eval", workers).to_csv(out / f"attribution_{det}.csv", index=False)
-    pr = pr_table(LADDER, D, METHODS, "eval")
-    pr.to_csv(out / "pr_v2.csv", index=False)
-    pd.DataFrame([dict(method=m, ap=average_precision(g), best_f1=g.f1.max()) for m, g in pr.groupby("method")]
-                 ).to_csv(out / "ap_v2.csv", index=False)
-    size = dict(n_scenes=2, reps=4) if config.MAX_SCENES else {}  # smoke mode: plumbing only
-    bv, ck = bias_variance(LADDER, D, ["raw", "gauss", "bm3d", "unet_n2v", "unet_sbd"], workers=workers, **size)
-    bv.to_csv(out / "bias_variance.csv", index=False)
-    ck.to_csv(out / "bias_variance_fidelity.csv", index=False)
-    measure_on_raw(img_all, out)
+    with soft("attribution"):
+        for det in config.FIXED_DETECTORS:
+            attribution_table(LADDER, D, METHODS, det, "eval", workers).to_csv(out / f"attribution_{det}.csv", index=False)
+    with soft("precision-recall"):
+        pr = pr_table(LADDER, D, METHODS, "eval")
+        pr.to_csv(out / "pr_v2.csv", index=False)
+        pd.DataFrame([dict(method=m, ap=average_precision(g), best_f1=g.f1.max()) for m, g in pr.groupby("method")]
+                     ).to_csv(out / "ap_v2.csv", index=False)
+    with soft("bias and variance"):
+        size = dict(n_scenes=2, reps=4) if config.MAX_SCENES else {}  # smoke mode: plumbing only
+        bv, ck = bias_variance(LADDER, D, ["raw", "gauss", "bm3d", "unet_n2v", "unet_sbd"], workers=workers, **size)
+        bv.to_csv(out / "bias_variance.csv", index=False)
+        ck.to_csv(out / "bias_variance_fidelity.csv", index=False)
+    with soft("measure on raw"):
+        measure_on_raw(img_all, out)
     log("ladder evaluation written to " + str(out))
 
 
@@ -324,25 +347,29 @@ def stage_transfer(workers):
             continue
         out = config.OUT / name
         imgs, cols, img_all = _evaluate_dataset(name, D, "eval", "test", choice, workers, out)
-        _tolerance_sweep(name, D, tracks, out)
+        with soft("tolerance sweep"):
+            _tolerance_sweep(name, D, tracks, out)
         if name == EXPERIMENTAL:
-            fl = _annotation_floor(D, out)
-            log(f"experimental annotation floor: median {fl.median_ref_to_fit_px.median():.3f} px")
+            with soft("annotation floor"):
+                fl = _annotation_floor(D, out)
+                log(f"experimental annotation floor: median {fl.median_ref_to_fit_px.median():.3f} px")
         if name == WEI:
-            mat, _ = _wei_materials(D)
-            mat["material"] = mat["Material_orientation"].str.split("[").str[0]
-            per = img_all.merge(mat[["image_id", "material", "Material_orientation", "dose_e_per_A2"]],
-                                on="image_id", how="left")
-            man = manifest(D)[["image_id", "pixel_size_nm"]]
-            per = per.merge(man, on="image_id", how="left")
-            # errors in nm image by image (calibrations differ: never pool pixels across images)
-            per["mean_error_nm"] = per.mean_error_px * pd.to_numeric(per.pixel_size_nm, errors="coerce")
-            per.to_csv(out / "per_image_with_material.csv", index=False)
-            pm = A.summary(per, by=("method", "detector", "material"), boot=False)
-            nm = per.groupby(["method", "detector", "material"]).mean_error_nm.median().rename("median_image_error_nm")
-            pm.merge(nm.reset_index(), on=["method", "detector", "material"]).to_csv(out / "per_material.csv", index=False)
-            # secondary criterion of the original benchmark: 0.5 angstrom tolerance, per image
-            _wei_half_angstrom(D, tracks, out)
+            with soft("wei per material"):
+                mat, _ = _wei_materials(D)
+                mat["material"] = mat["Material_orientation"].str.split("[").str[0]
+                per = img_all.merge(mat[["image_id", "material", "Material_orientation", "dose_e_per_A2"]],
+                                    on="image_id", how="left")
+                man = manifest(D)[["image_id", "pixel_size_nm"]]
+                per = per.merge(man, on="image_id", how="left")
+                # errors in nm image by image (calibrations differ: never pool pixels across images)
+                per["mean_error_nm"] = per.mean_error_px * pd.to_numeric(per.pixel_size_nm, errors="coerce")
+                per.to_csv(out / "per_image_with_material.csv", index=False)
+                pm = A.summary(per, by=("method", "detector", "material"), boot=False)
+                nm = per.groupby(["method", "detector", "material"]).mean_error_nm.median().rename("median_image_error_nm")
+                pm.merge(nm.reset_index(), on=["method", "detector", "material"]).to_csv(out / "per_material.csv", index=False)
+                # secondary criterion of the original benchmark: 0.5 angstrom tolerance, per image
+            with soft("wei half angstrom"):
+                _wei_half_angstrom(D, tracks, out)
         log(f"{name}: transfer written to {out}")
 
 
@@ -370,7 +397,8 @@ def _wei_half_angstrom(D, tracks, out):
 def stage_report():
     from . import figures
     freeze.check()
-    figures.make_all(config.OUT)
+    with soft("figures"):
+        figures.make_all(config.OUT)
     log("figures written to " + str(config.OUT / "figures"))
 
 

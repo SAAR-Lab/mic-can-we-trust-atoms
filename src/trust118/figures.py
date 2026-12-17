@@ -196,7 +196,13 @@ def _map_row(axs, name, D, iid, method, det, cols, img_row, tuned_lr=None):
     r = manifest(D).set_index("image_id").loc[iid]
     img, ref = read_image(D, r)
     x = normalize(img)
-    y = st.load("enh", method, "main", iid)["y"].astype(float)
+    if st.has("enh", method, "main", iid):
+        y = st.load("enh", method, "main", iid)["y"].astype(float)
+    else:  # enhanced images are not kept in a resumed cache: recompute this one
+        from . import nets
+        from .enhance import enhance
+        learned = {method: nets.denoiser(method.split("_")[1], config.MODELS)} if method.startswith("unet_") else None
+        y = enhance(method, x, learned)
     d = load_det(st, det, method, "main", iid)
     c = cols[(cols.image_id == iid) & (cols.method == method)]
     p = c.p_true.values if len(c) == len(d["xy"]) else np.full(len(d["xy"]), 0.5)

@@ -56,13 +56,16 @@ def _batches(items, size):
 
 
 # ---------------------------------------------------------------- pass 1
-def _learned_enhance(ds_name, ds_dir, df, methods, log):
+def _learned_enhance(ds_name, ds_dir, df, methods, log, dets=()):
     from . import nets
     st = Store(ds_name)
     dev = config.device()
     for m in methods:
         net = nets.load(m.split("_")[1], config.MODELS, device=dev)
-        todo = [(r, v) for r in df.itertuples() for v in VARIANTS if not st.has("enh", m, v, r.image_id)]
+        # only where some detector still needs this output (a resumed cache keeps detections only)
+        todo = [(r, v) for r in df.itertuples() for v in VARIANTS
+                if not st.has("enh", m, v, r.image_id)
+                and (not dets or any(not st.has("det", d, m, v, r.image_id) for d in dets))]
         items = []
         for r, v in todo:
             x = normalize(read_image(ds_dir, r._asdict())[0])
@@ -80,18 +83,17 @@ def _learned_enhance(ds_name, ds_dir, df, methods, log):
 # ---------------------------------------------------------------- pass 2
 def _process(job):
     """One image x one enhancer: enhancement (main + perturbations), then fixed detectors."""
-    ds_name, ds_dir, row, method, dets = job
+    ds_name, ds_dir, row, method, dets, all_dets = job
     st = Store(ds_name)
     iid = row["image_id"]
-    todo = [(v, d) for v in VARIANTS for d in dets if not st.has("det", d, method, v, iid)]
-    missing_enh = [v for v in VARIANTS if not st.has("enh", method, v, iid)]
-    if not todo and not missing_enh:
+    # variants still needed by any detector (learned detectors read the saved enhanced image);
+    # enhanced images are only needed to detect, and a resumed cache may lack them
+    need = [v for v in VARIANTS if any(not st.has("det", d, method, v, iid) for d in all_dets)]
+    if not need:
         return 0
     x = normalize(read_image(ds_dir, row)[0])
-    for v in VARIANTS:
+    for v in need:
         if st.has("enh", method, v, iid):
-            if not any(t[0] == v for t in todo):
-                continue
             y = st.load("enh", method, v, iid)["y"].astype(float)
         else:
             xp, back = _variant_input(x, v, iid)
@@ -145,8 +147,8 @@ def stage_detect(ds_name, ds_dir, methods, dets=ALL_DETECTORS, workers=8, subspl
     learned_det = [d for d in dets if d in config.LEARNED_DETECTORS]
     t0 = time.time()
     if learned_enh:
-        _learned_enhance(ds_name, ds_dir, df, learned_enh, log)
-    jobs = [(ds_name, str(ds_dir), r.to_dict(), m, fixed) for m in methods for _, r in df.iterrows()]
+        _learned_enhance(ds_name, ds_dir, df, learned_enh, log, tuple(dets))
+    jobs = [(ds_name, str(ds_dir), r.to_dict(), m, fixed, tuple(dets)) for m in methods for _, r in df.iterrows()]
     n = 0
     with config.process_pool(workers) as ex:
         for k, done in enumerate(ex.map(_process, jobs, chunksize=4)):

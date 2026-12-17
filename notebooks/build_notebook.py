@@ -33,6 +33,8 @@ ON_COLAB = "google.colab" in sys.modules
 ON_CLOUD = ON_KAGGLE or ON_COLAB
 MAX_SCENES = None      # e.g. 3 for a quick smoke run; None = full challenge data
 WORKERS = os.cpu_count()
+RESUME = True          # Kaggle: resume from trust118_state.tar of an attached earlier run, if any
+STATE = "trust118_state.tar"  # cache (detections, tables, models; no enhanced images) + results
 
 if ON_CLOUD:
     WORK = pathlib.Path("/kaggle/working" if ON_KAGGLE else "/content") / "mic-can-we-trust-atoms"
@@ -57,6 +59,11 @@ if ON_CLOUD:  # bulky data and cache outside the working folder (saved output, s
     os.environ["TRUST118_CACHE"] = "/tmp/trust118/cache118"
 if MAX_SCENES:
     os.environ["TRUST118_MAX_SCENES"] = str(MAX_SCENES)
+if ON_KAGGLE and RESUME and not pathlib.Path("/tmp/trust118/cache118").exists():
+    prev = sorted(pathlib.Path("/kaggle/input").glob(f"**/{STATE}"))
+    if prev:  # add the earlier run as an input of this notebook to resume it
+        print("resuming from", prev[0])
+        subprocess.run(["tar", "-xf", str(prev[0]), "-C", "/"], check=True)
 import torch
 print("work dir:", WORK, "| GPU:", torch.cuda.is_available(), "| CPUs:", WORKERS)"""),
     md("""## 1. Run the pipeline
@@ -70,9 +77,17 @@ if RUN_PIPELINE:
     args = [sys.executable, "-u", "-m", "trust118.run_all", "--stage", "all", "--workers", str(WORKERS)]
     if MAX_SCENES:
         args += ["--max-scenes", str(MAX_SCENES)]
-    with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1) as proc:
-        for line in proc.stdout:  # stream the log into the notebook
-            print(line, end="", flush=True)
+    try:
+        with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                              bufsize=1) as proc:
+            for line in proc.stdout:  # stream the log into the notebook
+                print(line, end="", flush=True)
+    finally:
+        if ON_KAGGLE:  # keep the state, even after a failure, so that a later run can resume
+            members = [p for p in ("tmp/trust118/cache118", str((WORK / "results").relative_to("/")))
+                       if pathlib.Path("/", p).exists()]
+            subprocess.run(["tar", "-cf", f"/kaggle/working/{STATE}", "--exclude=*/enh", "-C", "/", *members])
+            print("state saved:", round(pathlib.Path(f"/kaggle/working/{STATE}").stat().st_size / 1e9, 2), "GB")
     if proc.returncode:
         raise RuntimeError(f"pipeline failed with exit code {proc.returncode}")"""),
     code("""import json
