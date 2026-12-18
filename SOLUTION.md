@@ -431,3 +431,13 @@ Open the notebook with the Kaggle badge in the README, enable Internet and a GPU
 cells (about 6 hours on a Tesla T4, mostly BM3D on 4 CPU cores). Locally:
 `pip install -e "starter[synthetic,wei]" -e ".[dev]"`, then `python -m trust118.run_all --stage all`.
 The option `--max-scenes 3` gives a quick run in separate folders.
+On Modal (GPU and 32 CPU cores, about 3 hours), `modal run --detach scripts/modal_run.py::main` runs the
+same commit and `modal run scripts/modal_run.py::download` fetches the results.
+
+**Reproducibility evidence** (`reports/reproducibility/`). The development stage was rerun independently
+on Modal (NVIDIA L4) and compared with this Kaggle run (Tesla T4): the same main track, the same certified
+acceptance rule, and identical F1 and error for all 14 tracks that do not use a network trained in the run;
+the learned tracks differ by at most 0.0012 F1. A 3-scene run repeated from scratch on two machines gives
+the same F1 for all 21 such tracks on the ladder, experimental and Wei sets, and at most 0.005 F1 difference
+for the learned ones, whose GPU training is not bit-exact. The starter's published numbers are matched on
+both platforms.

@@ -60,6 +60,7 @@ tests/               unit tests (pytest)
 notebooks/           build_notebook.py -> notebook_defi118_complet.ipynb (the deliverable notebook)
 starter/             the challenge starter (MIT), used for data preparation, metrics and evaluator
 reports/final/       summary files and figures of the final Kaggle run (reports/run1/: first run)
+reports/reproducibility/   independent Modal rerun and comparisons with the final run
 data/, cache118/, results/   created at run time (git-ignored)
 ```
 
@@ -81,6 +82,10 @@ python -m trust118.run_all --stage all --workers 8 --max-scenes 3 --net-steps 20
 python -m trust118.run_all --stage all --workers 8                                  # full run
 python notebooks/build_notebook.py
 ```
+
+**Modal.** `scripts/modal_run.py` runs the same commit on an L4 GPU with 32 CPU cores (`pip install modal`,
+`modal setup`, then `modal run --detach scripts/modal_run.py::main`; `--smoke` for a 3-scene run). The
+independent Modal rerun and its comparison with the Kaggle run are in `reports/reproducibility/`.
 
 `--max-scenes N` keeps the first N scenes of every subsplit and writes to separate
 `cache118/smoke-N` and `results/smoke-N` folders, so a smoke run never mixes with the full run.

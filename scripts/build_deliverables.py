@@ -5,7 +5,7 @@
 
 Writes to docs/: the two Excalidraw method figures (.excalidraw, editable on excalidraw.com, plus .svg/.png), the
 pitch deck (PPTX + PDF, no speaker notes) and the two-page write-up (DOCX + PDF). Presenter material (the deck with
-speaker notes, its notes pages as PDF, the two-minute script and the form answers) goes to --helpers, outside the
+speaker notes, a recording PDF with each slide above its script, the two-minute script and the form answers) goes to --helpers, outside the
 repository. Every number comes from the result files; anything missing is shown as "pending" and listed at the end,
 so rerun this after the full run.
 
@@ -15,6 +15,8 @@ for the hand-drawn figures (cairosvg is the fallback). Fonts: Inter and Comic Ne
 from __future__ import annotations
 
 import argparse
+import json
+import re
 import shutil
 import subprocess
 import sys
@@ -62,17 +64,92 @@ def to_pdf(path: Path) -> Path:
     return path.with_suffix(".pdf")
 
 
-def notes_pdf(pptx: Path, out: Path) -> Path | None:
-    """Notes pages (slide above, speaker script below): the copy to read from while recording."""
-    office = shutil.which("soffice") or shutil.which("libreoffice")
-    if not office:
-        return None
-    flt = ('pdf:impress_pdf_Export:{"ExportNotesPages":{"type":"boolean","value":"true"},'
-           '"ExportOnlyNotesPages":{"type":"boolean","value":"true"}}')
+def recording_pdf(slides_pdf: Path, N: dict, out: Path, width: int = 1920) -> Path:
+    """Recording copy: every page is the exact slide (top 1920 × 1080, crop this in OBS) with its script below.
+
+    All pages have the same size, so the OBS crop stays valid from the first slide to the last."""
+    from PIL import Image, ImageDraw, ImageFont
+    height = width * 9 // 16
+    notes_h = 640
+    font_dir = Path("/usr/share/fonts/opentype/inter")
+
+    def font(name, size):
+        try:
+            return ImageFont.truetype(str(font_dir / name), size)
+        except OSError:
+            return ImageFont.load_default()
+
+    def wrap(draw, text, f, w):
+        lines, line = [], ""
+        for word in text.split():
+            t = f"{line} {word}".strip()
+            if draw.textlength(t, font=f) <= w:
+                line = t
+            else:
+                lines.append(line)
+                line = word
+        return lines + [line]
+
+    notes, wpm, t0 = texts.notes(N), 150.0, 0.0
+    pages = []
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([office, f"-env:UserInstallation=file://{tmp}/profile", "--headless", "--convert-to", flt,
-                        "--outdir", tmp, str(pptx)], check=True, capture_output=True, timeout=300)
-        shutil.move(str(Path(tmp) / f"{pptx.stem}.pdf"), out)
+        subprocess.run(["pdftoppm", "-png", "-scale-to-x", str(width), "-scale-to-y", str(height), str(slides_pdf),
+                        f"{tmp}/s"], check=True)
+        shots = sorted(Path(tmp).glob("s-*.png"))
+        for k, (shot, note) in enumerate(zip(shots, notes)):
+            dur = len(note.split()) / wpm * 60
+            page = Image.new("RGB", (width, height + notes_h), "white")
+            page.paste(Image.open(shot).convert("RGB").resize((width, height)), (0, 0))
+            d = ImageDraw.Draw(page)
+            d.rectangle([0, height, width, height + 6], fill="#1F7AE0")  # crop line: everything above is the slide
+            head = (f"Slide {k + 1} / {len(notes)}  ·  {int(t0 // 60)}:{int(t0 % 60):02d} - "
+                    f"{int((t0 + dur) // 60)}:{int((t0 + dur) % 60):02d}  ·  {len(note.split())} words")
+            d.text((50, height + 30), head, font=font("Inter-SemiBold.otf", 30), fill="#5B6B7F")
+            d.text((50, height + 78), "Point at: " + texts.cues(N)[k], font=font("Inter-Regular.otf", 28),
+                   fill="#C77700")
+            for size in (40, 37, 34, 31, 28):
+                f = font("Inter-Regular.otf", size)
+                lines = wrap(d, note, f, width - 100)
+                if len(lines) * size * 1.35 <= notes_h - 150:
+                    break
+            y = height + 135
+            for ln in lines:
+                d.text((50, y), ln, font=f, fill="#0B1F3A")
+                y += int(size * 1.35)
+            pages.append(page)
+            t0 += dur
+    pages[0].save(out, save_all=True, append_images=pages[1:], resolution=150, quality=95)
+    return out
+
+
+def presenter_page(slides_pdf: Path, N: dict, out: Path) -> Path:
+    """Full-screen presenter page (start.sh): slide at 1440 × 810 top left (crop this in OBS), script on the
+    right, timer below. → / Space: next (the first press starts the timer), ←: back, R: reset."""
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("slide-*.png"):
+        old.unlink()
+    subprocess.run(["pdftoppm", "-png", "-scale-to-x", "1440", "-scale-to-y", "810", str(slides_pdf),
+                    str(out / "slide")], check=True)
+    for f in out.glob("slide-*.png"):  # pdftoppm pads page numbers (slide-01) when there are 10 or more
+        f.rename(out / f"slide-{int(f.stem.split('-')[1])}.png")
+    bold = re.compile(r"(?<![\w.])(\d(?:[\d.,]*\d)?\s*(?:percent|times|px|pixel|scenes|images)?)(?![\w])")
+    rows, t0 = [], 0.0
+    for k, note in enumerate(texts.notes(N)):
+        t1 = t0 + len(note.split()) / 150.0 * 60
+        mmss = lambda t: f"{int(t // 60)}:{int(t % 60):02d}"
+        rows.append([texts.SLIDE_TITLES[k], round(t1), f"{mmss(t0)}–{mmss(t1)}", bold.sub(r"<b>\1</b>", note),
+                     texts.cues(N)[k]])
+        t0 = t1
+    html = (Path(__file__).parent / "deliverables" / "presenter_template.html").read_text()
+    html = (html.replace("__SLIDES__", json.dumps(rows, ensure_ascii=False, indent=1))
+            .replace("__TITLE__", "Can we trust the atoms").replace("__N__", str(len(rows))))
+    (out / "index.html").write_text(html)
+    sh = out / "start.sh"
+    sh.write_text('#!/usr/bin/env bash\n# Ouvre la page presentateur en plein ecran (quitter : Alt+F4).\n'
+                  'cd "$(dirname "$0")"\n'
+                  'exec google-chrome --kiosk --new-window --user-data-dir=/tmp/atoms-presenter-profile \\\n'
+                  '  --no-first-run --disable-translate "file://$PWD/index.html"\n')
+    sh.chmod(0o755)
     return out
 
 
@@ -100,8 +177,9 @@ def main() -> None:
     print("write-up:", to_pdf(writeup.build(DOCS / f"{STEM}_Write-Up.docx", N, figs)))
     # presenter material stays outside the repository: deck with speaker notes, notes pages, script, form answers
     a.helpers.mkdir(parents=True, exist_ok=True)
-    pptx = deck.build(a.helpers / f"{STEM}_Presentation_with_Notes.pptx", N, figs, texts.notes(N))
-    notes_pdf(pptx, a.helpers / f"{STEM}_Presentation_with_Notes.pdf")
+    deck.build(a.helpers / f"{STEM}_Presentation_with_Notes.pptx", N, figs, texts.notes(N))
+    recording_pdf(DOCS / f"{STEM}_Presentation.pdf", N, a.helpers / f"{STEM}_Presentation_with_Notes.pdf")
+    presenter_page(DOCS / f"{STEM}_Presentation.pdf", N, a.helpers / "presenter")
     (a.helpers / f"{STEM}_2min_Pitch.md").write_text(texts.pitch_md(N), encoding="utf-8")
     miss = numbers.missing(N)
     (a.helpers / "SUBMISSION_FORM.md").write_text(texts.form_md(N, miss), encoding="utf-8")
