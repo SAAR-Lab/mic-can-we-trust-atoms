@@ -5,8 +5,8 @@
 
 Writes to docs/: the two Excalidraw method figures (.excalidraw, editable on excalidraw.com, plus .svg/.png), the
 pitch deck (PPTX + PDF, no speaker notes) and the two-page write-up (DOCX + PDF). Presenter material (the deck with
-speaker notes, a recording PDF with each slide above its script, the two-minute script and the form answers) goes to --helpers, outside the
-repository. Every number comes from the result files; anything missing is shown as "pending" and listed at the end,
+speaker notes, a recording PDF with each slide above its script, the two-minute script and the form answers) goes to --helpers, docs/presenter/ by
+default. Every number comes from the result files; anything missing is shown as "pending" and listed at the end,
 so rerun this after the full run.
 
 Requires python-pptx, python-docx, matplotlib, cairosvg, fonttools; LibreOffice for the PDFs; Chrome or Chromium
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -64,6 +65,30 @@ def to_pdf(path: Path) -> Path:
     return path.with_suffix(".pdf")
 
 
+def slide_pngs(slides_pdf: Path, prefix: Path, w: int, h: int) -> list[Path]:
+    """One PNG per slide, named <prefix>-<n>.png (n from 1): pdftoppm, else PowerPoint on Windows (from the
+    .pptx next to the PDF). Returns the images in slide order."""
+    for old in prefix.parent.glob(f"{prefix.name}-*.png"):
+        old.unlink()
+    if shutil.which("pdftoppm"):
+        subprocess.run(["pdftoppm", "-png", "-scale-to-x", str(w), "-scale-to-y", str(h), str(slides_pdf),
+                        str(prefix)], check=True)
+    elif sys.platform == "win32" and shutil.which("powershell"):
+        pptx = slides_pdf.with_suffix(".pptx").resolve()
+        ps = (f"$p = New-Object -ComObject PowerPoint.Application; "
+              f"$d = $p.Presentations.Open('{pptx}', $true, $false, $false); $i = 1; "
+              f"foreach ($s in $d.Slides) {{ $s.Export('{prefix.resolve()}-' + $i + '.png', 'PNG', {w}, {h}); "
+              f"$i++ }}; $d.Close(); $p.Quit()")
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], check=True,
+                       capture_output=True, timeout=300)
+    else:
+        raise RuntimeError("no slide renderer: install poppler (pdftoppm) or use PowerPoint on Windows")
+    shots = list(prefix.parent.glob(f"{prefix.name}-*.png"))
+    for f in shots:  # pdftoppm pads page numbers (slide-01) when there are 10 or more
+        f.rename(prefix.parent / f"{prefix.name}-{int(f.stem.rsplit('-', 1)[1])}.png")
+    return sorted(prefix.parent.glob(f"{prefix.name}-*.png"), key=lambda p: int(p.stem.rsplit("-", 1)[1]))
+
+
 def recording_pdf(slides_pdf: Path, N: dict, out: Path, width: int = 1920) -> Path:
     """Recording copy: every page is the exact slide (top 1920 × 1080, crop this in OBS) with its script below.
 
@@ -71,13 +96,20 @@ def recording_pdf(slides_pdf: Path, N: dict, out: Path, width: int = 1920) -> Pa
     from PIL import Image, ImageDraw, ImageFont
     height = width * 9 // 16
     notes_h = 640
-    font_dir = Path("/usr/share/fonts/opentype/inter")
+    font_dirs = [Path("/usr/share/fonts/opentype/inter"), Path("/usr/share/fonts/truetype/inter")]
+    if sys.platform == "win32":   # system-wide and per-user font folders
+        font_dirs += [Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts",
+                      Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "Windows" / "Fonts"]
 
     def font(name, size):
-        try:
-            return ImageFont.truetype(str(font_dir / name), size)
-        except OSError:
-            return ImageFont.load_default()
+        stem = Path(name).stem
+        for d in font_dirs:
+            for ext in (".otf", ".ttf"):
+                try:
+                    return ImageFont.truetype(str(d / f"{stem}{ext}"), size)
+                except OSError:
+                    continue
+        return ImageFont.load_default(size)
 
     def wrap(draw, text, f, w):
         lines, line = [], ""
@@ -93,9 +125,7 @@ def recording_pdf(slides_pdf: Path, N: dict, out: Path, width: int = 1920) -> Pa
     notes, wpm, t0 = texts.notes(N), 150.0, 0.0
     pages = []
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(["pdftoppm", "-png", "-scale-to-x", str(width), "-scale-to-y", str(height), str(slides_pdf),
-                        f"{tmp}/s"], check=True)
-        shots = sorted(Path(tmp).glob("s-*.png"))
+        shots = slide_pngs(slides_pdf, Path(tmp) / "s", width, height)
         for k, (shot, note) in enumerate(zip(shots, notes)):
             dur = len(note.split()) / wpm * 60
             page = Image.new("RGB", (width, height + notes_h), "white")
@@ -123,15 +153,10 @@ def recording_pdf(slides_pdf: Path, N: dict, out: Path, width: int = 1920) -> Pa
 
 
 def presenter_page(slides_pdf: Path, N: dict, out: Path) -> Path:
-    """Full-screen presenter page (start.sh): slide at 1440 × 810 top left (crop this in OBS), script on the
+    """Full-screen presenter page (start.sh, or start.cmd on Windows): slide at 1440 × 810 top left (crop this in OBS), script on the
     right, timer below. → / Space: next (the first press starts the timer), ←: back, R: reset."""
     out.mkdir(parents=True, exist_ok=True)
-    for old in out.glob("slide-*.png"):
-        old.unlink()
-    subprocess.run(["pdftoppm", "-png", "-scale-to-x", "1440", "-scale-to-y", "810", str(slides_pdf),
-                    str(out / "slide")], check=True)
-    for f in out.glob("slide-*.png"):  # pdftoppm pads page numbers (slide-01) when there are 10 or more
-        f.rename(out / f"slide-{int(f.stem.split('-')[1])}.png")
+    slide_pngs(slides_pdf, out / "slide", 1440, 810)
     bold = re.compile(r"(?<![\w.])(\d(?:[\d.,]*\d)?\s*(?:percent|times|px|pixel|scenes|images)?)(?![\w])")
     def mmss(t):
         return f"{int(t // 60)}:{int(t % 60):02d}"
@@ -142,16 +167,21 @@ def presenter_page(slides_pdf: Path, N: dict, out: Path) -> Path:
         rows.append([texts.SLIDE_TITLES[k], round(t1), f"{mmss(t0)}–{mmss(t1)}", bold.sub(r"<b>\1</b>", note),
                      texts.cues(N)[k]])
         t0 = t1
-    html = (Path(__file__).parent / "deliverables" / "presenter_template.html").read_text()
+    html = (Path(__file__).parent / "deliverables" / "presenter_template.html").read_text(encoding="utf-8")
     html = (html.replace("__SLIDES__", json.dumps(rows, ensure_ascii=False, indent=1))
             .replace("__TITLE__", "Can we trust the atoms").replace("__N__", str(len(rows))))
-    (out / "index.html").write_text(html)
+    (out / "index.html").write_bytes(html.encode("utf-8"))
     sh = out / "start.sh"
-    sh.write_text('#!/usr/bin/env bash\n# Ouvre la page presentateur en plein ecran (quitter : Alt+F4).\n'
-                  'cd "$(dirname "$0")"\n'
-                  'exec google-chrome --kiosk --new-window --user-data-dir=/tmp/atoms-presenter-profile \\\n'
-                  '  --no-first-run --disable-translate "file://$PWD/index.html"\n')
+    sh.write_bytes(b'#!/usr/bin/env bash\n# Opens the presenter page full screen (quit: Alt+F4).\n'
+                   b'cd "$(dirname "$0")"\n'
+                   b'exec google-chrome --kiosk --new-window --user-data-dir=/tmp/atoms-presenter-profile \\\n'
+                   b'  --no-first-run --disable-translate "file://$PWD/index.html"\n')
     sh.chmod(0o755)
+    # Windows: the same page in Chrome kiosk mode (quit: Alt+F4)
+    (out / "start.cmd").write_bytes(
+        b'@echo off\r\nrem Opens the presenter page full screen (quit: Alt+F4).\r\n'
+        b'start "" chrome --kiosk --new-window --user-data-dir="%TEMP%\\atoms-presenter-profile" '
+        b'--no-first-run --disable-translate "%~dp0index.html"\r\n')
     return out
 
 
@@ -161,8 +191,8 @@ def main() -> None:
                     help="the pipeline's results folder (default: results/, else reports/final, else the latest "
                          "reports/run*)")
     ap.add_argument("--data", type=Path, default=ROOT / "data", help="data folder (for the title image only)")
-    ap.add_argument("--helpers", type=Path, default=ROOT.parent / f"{ROOT.name}_presenter",
-                    help="folder outside the repository for the deck with notes, the script and the form answers")
+    ap.add_argument("--helpers", type=Path, default=DOCS / "presenter",
+                    help="folder for the deck with notes, the script and the form answers (default: docs/presenter)")
     a = ap.parse_args()
     if a.results is None:
         runs = sorted((ROOT / "reports").glob("run*"))
@@ -177,18 +207,18 @@ def main() -> None:
     figs.update(panels.results_panels(N, DOCS / "figures"))
     print("deck:", to_pdf(deck.build(DOCS / f"{STEM}_Presentation.pptx", N, figs, [])))
     print("write-up:", to_pdf(writeup.build(DOCS / f"{STEM}_Write-Up.docx", N, figs)))
-    # presenter material stays outside the repository: deck with speaker notes, notes pages, script, form answers
+    # presenter material: deck with speaker notes, recording copy, presenter page, script, form answers
     a.helpers.mkdir(parents=True, exist_ok=True)
     deck.build(a.helpers / f"{STEM}_Presentation_with_Notes.pptx", N, figs, texts.notes(N))
-    if shutil.which("pdftoppm"):
+    try:
         recording_pdf(DOCS / f"{STEM}_Presentation.pdf", N, a.helpers / f"{STEM}_Presentation_with_Notes.pdf")
-        presenter_page(DOCS / f"{STEM}_Presentation.pdf", N, a.helpers / "presenter")
-    else:
-        print("pdftoppm (poppler) not found: recording PDF and presenter page skipped")
-    (a.helpers / f"{STEM}_2min_Pitch.md").write_text(texts.pitch_md(N), encoding="utf-8")
+        presenter_page(DOCS / f"{STEM}_Presentation.pdf", N, a.helpers / "presenter_page")
+    except (RuntimeError, subprocess.CalledProcessError) as e:
+        print(f"recording PDF and presenter page skipped: {e}")
+    (a.helpers / f"{STEM}_2min_Pitch.md").write_bytes(texts.pitch_md(N).encode("utf-8"))
     miss = numbers.missing(N)
-    (a.helpers / "SUBMISSION_FORM.md").write_text(texts.form_md(N, miss), encoding="utf-8")
-    print("presenter material (not in the repository):", a.helpers)
+    (a.helpers / "SUBMISSION_FORM.md").write_bytes(texts.form_md(N, miss).encode("utf-8"))
+    print("presenter material:", a.helpers)
     if miss:
         print("\nStill pending (rerun after the full run):\n  - " + "\n  - ".join(miss))
 

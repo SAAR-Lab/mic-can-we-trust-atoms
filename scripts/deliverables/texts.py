@@ -130,7 +130,7 @@ def pitch_md(N, wpm: float = 150) -> str:
            f"**Length:** {sum(words)} words, about **{_mmss(total)}** at {wpm:.0f} words per minute "
            "(the form allows 2-3 minutes). Timings below assume that pace.", "",
            "## Before you record", "",
-           "- Open `docs/Can_We_Trust_The_Atoms_Presentation.pptx` in PowerPoint or LibreOffice Impress, in "
+           "- Open `docs/presenter/Can_We_Trust_The_Atoms_Presentation_with_Notes.pptx` in PowerPoint or LibreOffice Impress, in "
            "presenter view: the script below is in each slide's speaker notes.",
            "- Record the screen and your voice together: PowerPoint *Record* (exports MP4), or OBS Studio / any "
            "screen recorder with the slideshow full screen at 1920 × 1080.",
@@ -184,7 +184,7 @@ def form_md(N, missing: list[str]) -> str:
         "", "## Project deliverables", "",
         "| Field | Answer |", "|---|---|",
         f"| Code repository link | {REPO_URL} (check it is public) |",
-        "| Video pitch link | *your YouTube link (public or unlisted)*: record `docs/Can_We_Trust_The_Atoms_2min_Pitch.md` over the deck |",
+        "| Video pitch link | *your YouTube link (public or unlisted)*: record `docs/presenter/Can_We_Trust_The_Atoms_2min_Pitch.md` over the deck |",
         f"| Documentation / write-up link | {pdf} (or upload the PDF to Google Drive with \"Anyone with the link can view\") |",
         "", "## Team information", "",
         "| Field | Answer |", "|---|---|",

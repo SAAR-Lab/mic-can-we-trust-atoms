@@ -110,14 +110,19 @@ Every stage resumes from the cache after an interruption.
 
 Built from the result files by `python scripts/build_deliverables.py` (default: `results/`, else
 `reports/final/`, the final run; run 1 is in `reports/run1/`). Numbers are never typed by hand: rerun after
-a new run. Without LibreOffice, the PDFs are exported with Word and PowerPoint on Windows; set `COMIC_NEUE_DIR`
-to a folder holding the Comic Neue fonts if they are not installed system-wide.
+a new run. Without LibreOffice and poppler, the PDFs and slide images are exported with Word and PowerPoint
+on Windows; set `COMIC_NEUE_DIR` to a folder holding the Comic Neue fonts if they are not installed
+system-wide.
 
 | File | Content |
 |---|---|
 | `docs/Can_We_Trust_The_Atoms_Presentation.pptx` / `.pdf` | 8-slide deck |
 | `docs/Can_We_Trust_The_Atoms_Write-Up.pdf` / `.docx` | two-page write-up |
 | `docs/trust118_pipeline.excalidraw`, `docs/trust118_trust_layer.excalidraw` | editable method figures (open on excalidraw.com), with `.svg` / `.png` |
+| `docs/presenter/Can_We_Trust_The_Atoms_2min_Pitch.md` | two-minute video script, slide by slide, with timings and what to point at |
+| `docs/presenter/Can_We_Trust_The_Atoms_Presentation_with_Notes.pptx` / `.pdf` | deck with the script as speaker notes; the PDF shows each slide above its script, for recording |
+| `docs/presenter/presenter_page/` | full-screen presenter page with a timer (`start.cmd` on Windows, `start.sh` on Linux) |
+| `docs/presenter/SUBMISSION_FORM.md` | ready-to-paste answers for the submission form |
 
 ## Data and models (declared)
 
