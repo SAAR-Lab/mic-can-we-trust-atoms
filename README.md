@@ -31,6 +31,27 @@ This repository answers with one reproducible pipeline:
    the published ParticleLocSeg localisation network (declared external model), to test
    "enhance for the eye, measure on raw".
 
+## Results in brief
+
+Final run on Kaggle (Tesla T4); details, tables and interpretation in [SOLUTION.md](SOLUTION.md),
+summary files and figures in [reports/final](reports/final). Intervals are 95 % scene bootstrap.
+
+| Ladder evaluation (4848 images) | F1 | Mean error | Failures (F1 < 0.8) |
+|---|---|---|---|
+| raw + starter detector | 0.829 [0.819, 0.838] | 0.738 px | 27.4 % |
+| supervised U-Net + starter detector (main track) | 0.975 [0.970, 0.979] | 0.329 px | 1.7 % |
+| ParticleLocSeg on raw (learned track) | 0.993 [0.991, 0.994] | 0.279 px | 0.6 % |
+
+* Classical denoisers gain F1 mainly by removing false detections; the supervised U-Net brings the
+  position spread from about 3 times the Cramer-Rao bound to the bound.
+* Learned detectors are best on raw images; no enhancer helps them.
+* Failure detection AUROC 0.91 to 0.99 against 0.17 to 0.61 for the starter score; calibration
+  error 0.007. Certified rule (10 % target, 66 dev-calib scenes): 98.7 % of evaluation images
+  accepted, 1.2 % of them failing.
+* Transfer: experimental images, F1 0.949 against 0.944 raw, error 0.25 px against 0.41 px. Wei,
+  F1 0.53 against 0.29 raw (BM3D best at 0.69); the confidence still ranks failures (AUROC 0.98)
+  but is no longer calibrated there.
+
 ## Layout
 
 ```
@@ -38,6 +59,7 @@ src/trust118/        the pipeline (see the module list in __init__.py)
 tests/               unit tests (pytest)
 notebooks/           build_notebook.py -> notebook_defi118_complet.ipynb (the deliverable notebook)
 starter/             the challenge starter (MIT), used for data preparation, metrics and evaluator
+reports/final/       summary files and figures of the final Kaggle run (reports/run1/: first run)
 data/, cache118/, results/   created at run time (git-ignored)
 ```
 

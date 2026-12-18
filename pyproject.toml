@@ -32,3 +32,12 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src", "starter/src"]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+extend-exclude = ["notebooks/*.ipynb", "starter"]
+
+[tool.ruff.lint]
+# Correctness rules: pyflakes, pycodestyle and bugbear. Long lines and zip(strict=) are tolerated.
+select = ["E", "F", "W", "B"]
+ignore = ["E501", "B905"]
