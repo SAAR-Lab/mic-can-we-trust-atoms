@@ -3,11 +3,12 @@
     python scripts/build_deliverables.py                      # reads results/
     python scripts/build_deliverables.py --results path/to/results   # e.g. results downloaded from Kaggle
 
-Writes to docs/: the two Excalidraw method figures (.excalidraw, editable on excalidraw.com, plus .svg/.png), the
-pitch deck (PPTX + PDF, no speaker notes) and the two-page write-up (DOCX + PDF). Presenter material (the deck with
-speaker notes, a recording PDF with each slide above its script, the two-minute script and the form answers) goes to --helpers, docs/ by
-default. Every number comes from the result files; anything missing is shown as "pending" and listed at the end,
-so rerun this after the full run.
+Writes to docs/, one file per purpose: the two Excalidraw method figures (.excalidraw, editable on excalidraw.com,
+plus .svg/.png), the pitch deck (PPTX with the script as speaker notes, PDF without), the two-page write-up (DOCX +
+PDF), the recording copy (PDF, each slide above its script), the two-minute script and the form answers.
+--presenter-page DIR also writes a full-screen presenter page with a timer to DIR (outside docs/: it repeats the
+slides as images). Intermediate panel images go to a temporary folder. Every number comes from the result files;
+anything missing is shown as "pending" and listed at the end, so rerun this after the full run.
 
 Requires python-pptx, python-docx, matplotlib, cairosvg, fonttools; LibreOffice for the PDFs; Chrome or Chromium
 for the hand-drawn figures (cairosvg is the fallback). Fonts: Inter and Comic Neue.
@@ -194,8 +195,8 @@ def main() -> None:
                     help="the pipeline's results folder (default: results/, else reports/final, else the latest "
                          "reports/run*)")
     ap.add_argument("--data", type=Path, default=ROOT / "data", help="data folder (for the title image only)")
-    ap.add_argument("--helpers", type=Path, default=DOCS,
-                    help="folder for the deck with notes, the script and the form answers (default: docs/)")
+    ap.add_argument("--presenter-page", type=Path, default=None,
+                    help="also write the full-screen presenter page (HTML, slide images, launchers) to this folder")
     a = ap.parse_args()
     if a.results is None:
         runs = sorted((ROOT / "reports").glob("run*"))
@@ -206,22 +207,22 @@ def main() -> None:
     N = numbers.collect(a.results.resolve())
     method_figs = figure.build(DOCS)
     print("figures:", ", ".join(p.name for p in method_figs.values()))
-    figs = panels.build(DOCS / "figures", method_figs, a.data)
-    figs.update(panels.results_panels(N, DOCS / "figures"))
-    print("deck:", to_pdf(deck.build(DOCS / f"{STEM}_Presentation.pptx", N, figs, [])))
-    print("write-up:", to_pdf(writeup.build(DOCS / f"{STEM}_Write-Up.docx", N, figs)))
-    # presenter material: deck with speaker notes, recording copy, presenter page, script, form answers
-    a.helpers.mkdir(parents=True, exist_ok=True)
-    deck.build(a.helpers / f"{STEM}_Presentation_with_Notes.pptx", N, figs, texts.notes(N))
+    with tempfile.TemporaryDirectory() as panel_dir:   # panels are inputs of the deck and write-up only
+        figs = panels.build(Path(panel_dir), method_figs, a.data)
+        figs.update(panels.results_panels(N, Path(panel_dir)))
+        # one deck: the script is in the speaker notes; its PDF export shows the slides only
+        print("deck:", to_pdf(deck.build(DOCS / f"{STEM}_Presentation.pptx", N, figs, texts.notes(N))))
+        print("write-up:", to_pdf(writeup.build(DOCS / f"{STEM}_Write-Up.docx", N, figs)))
+    slides_pdf = DOCS / f"{STEM}_Presentation.pdf"
     try:
-        recording_pdf(DOCS / f"{STEM}_Presentation.pdf", N, a.helpers / f"{STEM}_Presentation_with_Notes.pdf")
-        presenter_page(DOCS / f"{STEM}_Presentation.pdf", N, a.helpers)
+        print("recording copy:", recording_pdf(slides_pdf, N, DOCS / f"{STEM}_Recording.pdf"))
+        if a.presenter_page:
+            print("presenter page:", presenter_page(slides_pdf, N, a.presenter_page))
     except (RuntimeError, subprocess.CalledProcessError) as e:
-        print(f"recording PDF and presenter page skipped: {e}")
-    (a.helpers / f"{STEM}_2min_Pitch.md").write_bytes(texts.pitch_md(N).encode("utf-8"))
+        print(f"recording copy skipped: {e}")
+    (DOCS / f"{STEM}_2min_Pitch.md").write_bytes(texts.pitch_md(N).encode("utf-8"))
     miss = numbers.missing(N)
-    (a.helpers / "SUBMISSION_FORM.md").write_bytes(texts.form_md(N, miss).encode("utf-8"))
-    print("presenter material:", a.helpers)
+    (DOCS / "SUBMISSION_FORM.md").write_bytes(texts.form_md(N, miss).encode("utf-8"))
     if miss:
         print("\nStill pending (rerun after the full run):\n  - " + "\n  - ".join(miss))
 

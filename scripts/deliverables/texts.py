@@ -130,8 +130,9 @@ def pitch_md(N, wpm: float = 150) -> str:
            f"**Length:** {sum(words)} words, about **{_mmss(total)}** at {wpm:.0f} words per minute "
            "(the form allows 2-3 minutes). Timings below assume that pace.", "",
            "## Before you record", "",
-           "- Open `docs/Can_We_Trust_The_Atoms_Presentation_with_Notes.pptx` in PowerPoint or LibreOffice Impress, in "
-           "presenter view: the script below is in each slide's speaker notes.",
+           "- Open `docs/Can_We_Trust_The_Atoms_Presentation.pptx` in PowerPoint or LibreOffice Impress, in "
+           "presenter view: the script below is in each slide's speaker notes. Or read from "
+           "`docs/Can_We_Trust_The_Atoms_Recording.pdf`: each slide above its script.",
            "- Record the screen and your voice together: PowerPoint *Record* (exports MP4), or OBS Studio / any "
            "screen recorder with the slideshow full screen at 1920 × 1080.",
            "- Quiet room, headset or external microphone; record 10 seconds and play it back to check the level.",

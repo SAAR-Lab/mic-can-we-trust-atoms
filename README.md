@@ -116,13 +116,14 @@ system-wide.
 
 | File | Content |
 |---|---|
-| `docs/Can_We_Trust_The_Atoms_Presentation.pptx` / `.pdf` | 8-slide deck |
+| `docs/Can_We_Trust_The_Atoms_Presentation.pptx` / `.pdf` | 8-slide deck (the PPTX holds the script as speaker notes) |
 | `docs/Can_We_Trust_The_Atoms_Write-Up.pdf` / `.docx` | two-page write-up |
 | `docs/trust118_pipeline.excalidraw`, `docs/trust118_trust_layer.excalidraw` | editable method figures (open on excalidraw.com), with `.svg` / `.png` |
 | `docs/Can_We_Trust_The_Atoms_2min_Pitch.md` | two-minute video script, slide by slide, with timings and what to point at |
-| `docs/Can_We_Trust_The_Atoms_Presentation_with_Notes.pptx` / `.pdf` | deck with the script as speaker notes; the PDF shows each slide above its script, for recording |
-| `docs/Can_We_Trust_The_Atoms_Presenter.html` | full-screen presenter page with a timer: open with `Can_We_Trust_The_Atoms_Presenter.cmd` (Windows) or `.sh` (Linux); slide images `..._Presenter_slide-N.png` |
+| `docs/Can_We_Trust_The_Atoms_Recording.pdf` | recording copy: each slide above its script, with timings |
 | `docs/SUBMISSION_FORM.md` | ready-to-paste answers for the submission form |
+
+`--presenter-page DIR` also writes a full-screen presenter page with a timer (HTML, slide images, `.cmd` / `.sh` launchers) to a folder of your choice.
 
 ## Data and models (declared)
 
