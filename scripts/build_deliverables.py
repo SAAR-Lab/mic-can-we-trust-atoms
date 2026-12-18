@@ -31,11 +31,31 @@ from deliverables import deck, figure, numbers, panels, texts, writeup  # noqa: 
 STEM = "Can_We_Trust_The_Atoms"
 
 
+def _ms_office_pdf(path: Path) -> Path | None:
+    """Fallback on Windows without LibreOffice: export with Word or PowerPoint through COM."""
+    if sys.platform != "win32" or not shutil.which("powershell"):
+        return None
+    src, dst = str(path.resolve()), str(path.resolve().with_suffix(".pdf"))
+    if path.suffix == ".docx":   # 17 = wdFormatPDF
+        ps = (f"$w = New-Object -ComObject Word.Application; $d = $w.Documents.Open('{src}', $false, $true); "
+              f"$d.SaveAs([ref]'{dst}', [ref]17); $d.Close($false); $w.Quit()")
+    elif path.suffix == ".pptx":   # 32 = ppSaveAsPDF
+        ps = (f"$p = New-Object -ComObject PowerPoint.Application; $d = $p.Presentations.Open('{src}', $true, $false, "
+              f"$false); $d.SaveAs('{dst}', 32); $d.Close(); $p.Quit()")
+    else:
+        return None
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True,
+                       text=True, timeout=300)
+    return Path(dst) if r.returncode == 0 and Path(dst).exists() else None
+
+
 def to_pdf(path: Path) -> Path:
     office = shutil.which("soffice") or shutil.which("libreoffice")
     if not office:
-        print(f"LibreOffice not found: {path.name} not converted to PDF")
-        return path
+        pdf = _ms_office_pdf(path)
+        if pdf is None:
+            print(f"LibreOffice not found: {path.name} not converted to PDF")
+        return pdf or path
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run([office, f"-env:UserInstallation=file://{tmp}/profile", "--headless", "--convert-to", "pdf",
                         "--outdir", str(path.parent), str(path)], check=True, capture_output=True, timeout=300)
@@ -59,13 +79,16 @@ def notes_pdf(pptx: Path, out: Path) -> Path | None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--results", type=Path, default=None,
-                    help="the pipeline's results folder (default: results/, else the latest reports/run*)")
+                    help="the pipeline's results folder (default: results/, else reports/final, else the latest "
+                         "reports/run*)")
     ap.add_argument("--data", type=Path, default=ROOT / "data", help="data folder (for the title image only)")
     ap.add_argument("--helpers", type=Path, default=ROOT.parent / f"{ROOT.name}_presenter",
                     help="folder outside the repository for the deck with notes, the script and the form answers")
     a = ap.parse_args()
     if a.results is None:
         runs = sorted((ROOT / "reports").glob("run*"))
+        if (ROOT / "reports" / "final" / "freeze.json").exists():
+            runs.append(ROOT / "reports" / "final")
         a.results = ROOT / "results" if (ROOT / "results" / "freeze.json").exists() or not runs else runs[-1]
     print("results:", a.results)
     N = numbers.collect(a.results.resolve())

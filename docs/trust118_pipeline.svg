@@ -6,7 +6,7 @@
 <path d="M62.2,248.6 Q188.6,248.6 318.6,249.8 Q339.4,250.3 339.9,271.4 Q341.4,355.0 340.6,437.2 Q340.2,460.1 319.2,460.7 Q189.3,462.3 60.8,459.7 Q40.8,458.9 40.0,436.5 Q40.8,355.0 40.8,272.2 Q41.2,249.4 62.6,250.3" fill="none" stroke="#495057" stroke-width="2.3" stroke-linecap="round"/>
 <text x="190.0" y="301.0" font-size="25" text-anchor="middle" font-weight="700" fill="#1e1e1e">Data, split by scene</text>
 <text x="190.0" y="341.2" font-size="18" text-anchor="middle" font-weight="400" fill="#495057">ladder: 500 scenes × 12 noise</text>
-<text x="190.0" y="367.4" font-size="18" text-anchor="middle" font-weight="400" fill="#495057">dev-train 44 · dev-calib 52</text>
+<text x="190.0" y="367.4" font-size="18" text-anchor="middle" font-weight="400" fill="#495057">dev-train 30 · dev-calib 66</text>
 <text x="190.0" y="393.5" font-size="18" text-anchor="middle" font-weight="400" fill="#495057">evaluation 404 scenes</text>
 <text x="190.0" y="419.6" font-size="18" text-anchor="middle" font-weight="400" fill="#495057">experimental 10 · Wei 94</text>
 <rect x="403" y="253" width="294" height="204" rx="20" fill="#a5d8ff"/>

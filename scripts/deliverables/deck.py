@@ -13,6 +13,8 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
+from .numbers import ENHANCER_NAMES
+
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
 LOGO = DOCS / "SAAR_Lab_Logo.png"
@@ -145,7 +147,7 @@ def grid(slide, x, y, cols, rows, rh=0.34, size=11, head_size=10.5, bold_col=Non
         yy = y + rh * (r + 1)
         rect(slide, x, yy, w, rh, fill=PALE if r % 2 == 0 else WHITE)
         cx = x
-        for k, ((h, cw), c) in enumerate(zip(cols, row)):
+        for k, ((_, cw), c) in enumerate(zip(cols, row)):
             t, col = c if isinstance(c, tuple) else (c, None)
             text(slide, cx + 0.1, yy + 0.07, cw - 0.1, rh, t, size=size, color=col or INK,
                  bold=(k == bold_col))
@@ -232,7 +234,6 @@ def s4_enhancement(prs, N, figs):
     text(s, 0.6, 1.45, 6.4, 0.3, "SAME DETECTOR v1  ·  4 848 SYNTHETIC EVALUATION IMAGES", size=10.5, color=MUTED,
          bold=True)
     rows = sorted(N["ladder_table"], key=lambda r: -(r["f1_v1"] or 0))
-    full = {r["method"]: r for r in rows}
     cols = [("Enhancer", 2.05), ("F1", 0.95), ("error px", 1.05), ("fail", 0.85), ("AP", 0.85)]
     data = [[ENH[r["method"]], f3(r["f1_v1"]), f3(r["err_v1"], 2), f"{100 * r['fail_v1']:.1f} %",
              f3(r["ap_v2"])] for r in rows]
@@ -345,9 +346,15 @@ def s7_trust(prs, N, figs):
     card(s, x, 3.3, w, 1.55, BLUE, "Column bound holds",
          f"The 90 % conformal error bound covers {100 * N['col_bound_cov']:.1f} % of true columns.",
          body_size=11.5, title_size=13)
-    card(s, x, 5.0, w, 1.85, ORANGE, "No threshold certified (run 1)",
-         "52 calibration scenes are too few for a 5 % guarantee. The fixed rule (10 % target, 66 scenes) is in "
-         "the final run.", body_size=11, title_size=13)
+    if N.get("threshold") is not None and N.get("accept_target") is not None:
+        card(s, x, 5.0, w, 1.85, ORANGE, f"Certified: at most {N['accept_target']:.0%} failures",
+             f"Threshold {N['threshold']:g} (Learn-then-Test, 95 %): {100 * N['accept_coverage']:.1f} % of test "
+             f"images accepted, {100 * N['accept_fail']:.1f} % of them failing. 5 % needs more scenes.",
+             body_size=11, title_size=13)
+    else:
+        card(s, x, 5.0, w, 1.85, ORANGE, "No threshold certified",
+             "Too few calibration scenes for the pre-registered risk targets: the method says so instead of "
+             "guessing.", body_size=11, title_size=13)
 
 
 def s8_limits(prs, N, figs):
@@ -361,9 +368,14 @@ def s8_limits(prs, N, figs):
         (ORANGE, "What it does not establish",
          ["Scores measure agreement with reference coordinates, not physical atom positions.", "",
           "The ladder is procedural, not dose-calibrated; 10 real images are one source."]),
-        (BLUE, "In the final run",
-         ["Wei transfer (94 images, 64 label groups): run 1 stopped on GPU memory, now fixed.", "",
-          "Fixed-sequence acceptance rule on 66 calibration scenes."]),
+        (BLUE, f"Wei: {N['wei_n']} real images, 25 materials",
+         [f"F1 {N['wei_main_f1']:.2f} with the main track against {N['wei_raw_f1']:.2f} raw; "
+          f"{ENHANCER_NAMES.get(N['wei_best_method'], N['wei_best_method'])} transfers best "
+          f"({N['wei_best_f1']:.2f}).", "",
+          f"Confidence still ranks failures (AUROC {N['wei_auroc_guarded']:.2f}) but is not calibrated there: "
+          "flag, do not certify."])
+        if N.get("wei_main_f1") is not None else
+        (BLUE, "Next", ["Wei transfer (94 images, 64 label groups): pending.", ""]),
     ]
     for k, (c, t, b) in enumerate(items):
         card(s, 0.6 + k * (cw + 0.17), y, cw, ch_, c, t, b, body_size=11.5)
@@ -372,7 +384,7 @@ def s8_limits(prs, N, figs):
     text(s, 0.95, by + 0.25, 8.4, 0.5, "Open, reproducible, end to end", size=19, color=WHITE, bold=True)
     text(s, 0.95, by + 0.75, 8.6, 0.35, REPO, size=14, color=CYAN, bold=True)
     text(s, 0.95, by + 1.13, 8.6, 0.35, "Kaggle / Colab notebook, or python -m trust118.run_all --stage all "
-         "·  run 1 tables: reports/run1/", size=12, color="C9D6E8")
+         f"·  tables: reports/{N['run_label']}/", size=12, color="C9D6E8")
     text(s, 9.3, by + 0.3, 3.2, 1.1, "Thank you", size=30, color=WHITE, bold=True, align=PP_ALIGN.RIGHT,
          anchor=MSO_ANCHOR.MIDDLE)
 

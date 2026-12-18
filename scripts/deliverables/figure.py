@@ -3,17 +3,31 @@ hand-drawn-style SVG / PNG (rendered here so the build needs no browser)."""
 from __future__ import annotations
 
 import json
+import os
 import random
+import sys
 from dataclasses import dataclass, field
 from html import escape
 from pathlib import Path
 
-import cairosvg
 from PIL import ImageFont
 
 W, H = 1800, 880
-FONT_REG = "/usr/share/fonts/opentype/comic-neue/ComicNeue-Regular.otf"
-FONT_BOLD = "/usr/share/fonts/opentype/comic-neue/ComicNeue-Bold.otf"
+
+
+def _font(style: str) -> str:
+    """Comic Neue: the Debian package path, or COMIC_NEUE_DIR (any folder holding ComicNeue-<style>.ttf/.otf)."""
+    d = os.environ.get("COMIC_NEUE_DIR")
+    if d:
+        for ext in (".ttf", ".otf"):
+            p = Path(d) / f"ComicNeue-{style}{ext}"
+            if p.exists():
+                return str(p)
+    return f"/usr/share/fonts/opentype/comic-neue/ComicNeue-{style}.otf"
+
+
+FONT_REG = _font("Regular")
+FONT_BOLD = _font("Bold")
 SVG_FONT = "'Comic Neue', 'Comic Sans MS', 'DejaVu Sans', cursive"
 INK = "#1e1e1e"
 MUTED = "#495057"
@@ -131,7 +145,7 @@ def excalidraw(boxes, arrows, labels) -> dict:
                   roundness={"type": 3}, groupIds=[g])
         by[b.key] = r
         els.append(r)
-        for i, (y, t, s, bold) in enumerate(text_rows(b)):
+        for i, (y, t, s, _bold) in enumerate(text_rows(b)):
             seed += 1
             x = b.cx if b.align == "center" or i == 0 else b.x + 26
             al = "center" if b.align == "center" or i == 0 else "left"
@@ -283,15 +297,26 @@ def render_png(svg_path: Path, png: Path, w: int, h: int, scale: int = 2) -> Non
     import subprocess
     import tempfile
     chrome = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+    if not chrome and sys.platform == "win32":
+        for base in (os.environ.get("PROGRAMFILES", ""), os.environ.get("PROGRAMFILES(X86)", ""),
+                     os.environ.get("LOCALAPPDATA", "")):
+            exe = Path(base) / "Google" / "Chrome" / "Application" / "chrome.exe"
+            if base and exe.exists():
+                chrome = str(exe)
+                break
     if chrome:
         with tempfile.TemporaryDirectory() as tmp:
             html = Path(tmp) / "fig.html"
-            html.write_text(f"<html><body style='margin:0'>{svg_path.read_text(encoding='utf-8')}</body></html>",
-                            encoding="utf-8")
+            faces = "".join(f"@font-face{{font-family:'Comic Neue';font-weight:{wt};src:url('{Path(f).as_uri()}')}}"
+                            for f, wt in ((FONT_REG, 400), (FONT_BOLD, 700)) if Path(f).exists())
+            html.write_text(f"<html><head><style>{faces}</style></head><body style='margin:0'>"
+                            f"{svg_path.read_text(encoding='utf-8')}</body></html>", encoding="utf-8")
             subprocess.run([chrome, "--headless", "--disable-gpu", "--hide-scrollbars", f"--user-data-dir={tmp}",
+                            "--allow-file-access-from-files",
                             f"--window-size={w},{h}", f"--force-device-scale-factor={scale}",
                             f"--screenshot={png}", html.as_uri()], check=True, capture_output=True, timeout=120)
             return
+    import cairosvg   # fallback only: needs the Cairo C library
     cairosvg.svg2png(url=str(svg_path), write_to=str(png), output_width=w * scale)
 
 

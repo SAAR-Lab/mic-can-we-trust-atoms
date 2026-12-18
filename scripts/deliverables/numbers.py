@@ -121,6 +121,7 @@ def collect(results: Path) -> dict:
     acc = L["acceptance"]
     N["threshold"] = acc.get("threshold") if acc else None
     N["threshold_known"] = acc is not None
+    N["accept_target"] = acc.get("target") if acc else None
     N["accept_coverage"] = acc.get("coverage") if acc else None
     N["accept_fail"] = acc.get("accepted_failure_rate") if acc else None
     N["accept_yield"] = acc.get("reliable_yield") if acc else None
@@ -158,6 +159,21 @@ def collect(results: Path) -> dict:
     N["wei_n"] = int(_get(wm, "n_images")) if wm is not None else None
     ws = _row(W["selective"], method=m, detector=d, signal="conf_model") if m else None
     N["wei_auroc"] = _get(ws, "auroc")
+    # Wei: intervals, the best fixed-detector enhancer, guarded confidence and the official 25 % point
+    N["wei_main_ci"] = (_get(wm, "f1_lo"), _get(wm, "f1_hi"))
+    N["wei_main_fail"] = _get(wm, "failure_rate")
+    wf = W["full"]
+    best = None
+    if wf is not None and d:
+        fd = wf[wf.detector == d].sort_values("f1", ascending=False)
+        best = fd.iloc[0] if len(fd) else None
+    N["wei_best_method"] = str(best.method) if best is not None else None
+    N["wei_best_f1"] = _get(best, "f1")
+    N["wei_auroc_guarded"] = _get(_row(W["selective"], method=m, detector=d, signal="conf"), "auroc") if m else None
+    woff = W["official"]
+    N["wei_fail_25"] = next((c["accepted_failure_rate"] for c in woff[f"{m}+{d}"]["selective"]
+                             if abs(c["requested_coverage"] - 0.25) < 1e-9), None) \
+        if woff and m and f"{m}+{d}" in woff else None
     _run1_extras(N, r, results, m, d)
     N["figures"] = {k: results / "figures" / f"{k}.png" for k in
                     ("fig1_enhancement", "fig2_trust", "fig3_maps", "fig4_transfer")}

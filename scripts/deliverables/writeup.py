@@ -112,7 +112,6 @@ def picture(doc, path, width, caption=None):
 
 def build(out: Path, N: dict, figs: dict) -> Path:
     from .numbers import ENHANCER_NAMES, fmt
-    from .texts import _exp_sentence, _ladder_sentence, _trust_sentence
     doc = Document()
     st = doc.styles["Normal"]
     st.font.name = FONT
@@ -197,8 +196,10 @@ def build(out: Path, N: dict, figs: dict) -> Path:
     ]:
         bullet(doc, parts)
     ex = N["exp_tracks"]
-    lab = lambda m, d: (f"{'raw' if m == 'raw' else ENHANCER_NAMES[m]} + {d}" if d in ("v1", "v2") else
-                        {"plseg": "ParticleLocSeg on raw", "heat": "heatmap U-Nets on raw"}[d])
+    def lab(m, d):
+        if d in ("v1", "v2"):
+            return f"{'raw' if m == 'raw' else ENHANCER_NAMES[m]} + {d}"
+        return {"plseg": "ParticleLocSeg on raw", "heat": "heatmap U-Nets on raw"}[d]
     para(doc, [("Transfer to the 10 experimental images (frozen). ", True),
                f"The U-Net trained only on simulation improves positions; its F1 gain at 2 px is within the "
                f"intervals; classical denoisers bring nothing; detector v2 "
@@ -213,7 +214,6 @@ def build(out: Path, N: dict, figs: dict) -> Path:
           [[lab(t["method"], t["detector"]), f"{100 * t['fail']:.1f} %", f"{t['auroc']:.3f}",
             f"{t['auroc_starter']:.3f}", f"{t['augrc']:.4f} / {t['augrc_oracle']:.4f}"] for t in N["tracks"]],
           [2.2, 0.9, 1.1, 1.2, 1.5], bold_col=0)
-    para(doc, "", after=1)
     oy = N["official_yields"] or []
     ry = {c: y for c, y, _ in (N["raw_yields"] or [])}
     para(doc, [("Calibration and coverage. ", True), f"P(F1 ≥ 0.8) has an expected calibration error of "
@@ -221,19 +221,30 @@ def build(out: Path, N: dict, figs: dict) -> Path:
                f"bound covers {100 * N['col_bound_cov']:.1f} % of true columns. Official reliable yield of the main "
                "track: " + ", ".join(f"{y:.3f} at {c:.0%}" for c, y, _ in oy) +
                f" (raw + v1: {ry.get(0.75, 0):.3f} at 75 %)."])
-    para(doc, [("Acceptance threshold. ", True), "Run 1 certified none: a scene-level guarantee at 5 % risk needs "
-               "more than the 52 calibration scenes available. The final run uses fixed-sequence testing with a "
-               "10 % fallback target and 66 calibration scenes; on simulated draws from run 1 it certifies the "
-               "10 % target in 39-40 of 40 draws without exceeding it. The Wei transfer (stopped on GPU memory in "
-               "run 1) is also in the final run."])
+    if N.get("threshold") is not None and N.get("accept_target") is not None:
+        para(doc, [("Certified threshold. ", True), "Learn-then-Test on dev-calib scenes (fixed sequence, targets "
+                   f"5 % then 10 %) certifies at most {100 * N['accept_target']:.0f} % failures among accepted images "
+                   f"(probability 95 %) at threshold {N['threshold']:g}; 5 % needs more scenes. Test scenes: "
+                   f"{100 * N['accept_coverage']:.1f} % accepted, {100 * N['accept_fail']:.1f} % of them failing."])
+    else:
+        para(doc, [("Acceptance threshold. ", True), "No threshold could be certified at the pre-registered risk "
+                   "targets with the available calibration scenes; the method reports this instead of guessing."])
+    if N.get("wei_main_f1") is not None:
+        lo, hi = N["wei_main_ci"]
+        para(doc, [(f"Wei ({N['wei_n']} real images, frozen). ", True),
+                   f"Main track F1 {N['wei_main_f1']:.3f} [{lo:.3f}, {hi:.3f}] against {N['wei_raw_f1']:.3f} raw; "
+                   f"{ENHANCER_NAMES.get(N['wei_best_method'], N['wei_best_method'])} transfers best "
+                   f"({N['wei_best_f1']:.3f}). The confidence still ranks failures (AUROC "
+                   f"{N['wei_auroc_guarded']:.3f}; {100 * N['wei_fail_25']:.1f} % failures in the 25 % most "
+                   f"confident, {100 * N['wei_main_fail']:.1f} % overall) but is not calibrated there."])
 
     heading(doc, "What the data do not establish, and how to reproduce")
-    para(doc, "Scores measure agreement with reference coordinates, not physical atomic positions. The ladder is "
-              "procedural and not dose-calibrated. Ten experimental images come from one source, and Wei images "
-              "share labels in 64 groups. A certified threshold holds only for scenes like the dev-calib scenes.")
-    para(doc, [("python -m trust118.run_all --stage all", True), " or the Kaggle / Colab notebook; tests: pytest -q; "
-               "deliverables: python scripts/build_deliverables.py; run-1 tables: reports/run1/; details: "
-               "SOLUTION.md. Data: ParticleLocSeg (Zenodo 10887716), Wei et al. (MDF), CC BY 4.0."])
+    para(doc, ["Scores measure agreement with reference coordinates, not atomic positions. The ladder is not "
+               "dose-calibrated; ten experimental images are one source; Wei shares labels in 64 groups. The "
+               "certified threshold holds only for scenes like the dev-calib scenes. ",
+               ("python -m trust118.run_all --stage all", True), " or the Kaggle / Colab notebook; tables: "
+               f"reports/{N['run_label']}/; details: SOLUTION.md. Data: ParticleLocSeg (Zenodo 10887716), "
+               "Wei et al. (MDF), CC BY 4.0."])
     doc.core_properties.title = "Can we trust the atoms?"
     doc.core_properties.author = "SAAR Lab"
     doc.save(out)

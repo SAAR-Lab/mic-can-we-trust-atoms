@@ -20,7 +20,7 @@ def _chain(row, mid):
 def pipeline_layout():
     top, bh = 250, 210
     row = _row(top, [
-        ("data", "Data, split by scene", ["ladder: 500 scenes × 12 noise", "dev-train 44 · dev-calib 52",
+        ("data", "Data, split by scene", ["ladder: 500 scenes × 12 noise", "dev-train 30 · dev-calib 66",
                                           "evaluation 404 scenes", "experimental 10 · Wei 94"]),
         ("enh", "1 · Enhance", ["raw, Gaussian, median,", "TV, wavelet, NLM, BM3D,", "Noise2Void U-Net,",
                                 "supervised U-Net"]),

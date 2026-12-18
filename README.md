@@ -100,8 +100,10 @@ Every stage resumes from the cache after an interruption.
 
 ## Deliverables
 
-Built from the result files by `python scripts/build_deliverables.py` (default: `results/`, else the latest
-`reports/run*`; run 1 is in `reports/run1/`). Numbers are never typed by hand: rerun after a new run.
+Built from the result files by `python scripts/build_deliverables.py` (default: `results/`, else
+`reports/final/`, the final run; run 1 is in `reports/run1/`). Numbers are never typed by hand: rerun after
+a new run. Without LibreOffice, the PDFs are exported with Word and PowerPoint on Windows; set `COMIC_NEUE_DIR`
+to a folder holding the Comic Neue fonts if they are not installed system-wide.
 
 | File | Content |
 |---|---|
