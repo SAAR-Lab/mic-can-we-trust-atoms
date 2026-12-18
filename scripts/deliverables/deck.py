@@ -364,7 +364,9 @@ def s8_limits(prs, N, figs):
     items = [
         (GREEN, "What we can claim",
          ["Enhancement mainly helps a weak detector's precision; only learned denoisers reach the physical bound.",
-          "", "Failures are predictable without references, and calibrated."]),
+          "", "Failures are predictable without references, and calibrated."]
+         + (["", "An independent rerun on a second GPU platform freezes the same choices."]
+            if N.get("rerun_checked") else [])),
         (ORANGE, "What it does not establish",
          ["Scores measure agreement with reference coordinates, not physical atom positions.", "",
           "The ladder is procedural, not dose-calibrated; 10 real images are one source."]),

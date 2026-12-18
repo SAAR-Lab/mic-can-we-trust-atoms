@@ -252,3 +252,5 @@ def _run1_extras(N, r, results, m, d):
     v2 = _row(ef, method="raw", detector="v2")
     N["exp_v2_raw_f1"] = _get(v2, "f1")
     N["run_label"] = results.name
+    # independent rerun on a second platform (reports/reproducibility/, written by scripts/compare_freeze.py)
+    N["rerun_checked"] = (Path(__file__).resolve().parents[2] / "reports" / "reproducibility" / "README.md").exists()

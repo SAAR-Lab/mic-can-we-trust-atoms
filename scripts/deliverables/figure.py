@@ -282,9 +282,10 @@ def build(out_dir: Path) -> dict[str, Path]:
     for stem, fn in LAYOUTS.items():
         boxes, arrows, labels = fn()
         check_fit(boxes, labels)
-        (out_dir / f"{stem}.excalidraw").write_text(json.dumps(excalidraw(boxes, arrows, labels), indent=1,
-                                                                ensure_ascii=False), encoding="utf-8")
-        (out_dir / f"{stem}.svg").write_text(svg(boxes, arrows, labels), encoding="utf-8")
+        # bytes, not text: the same LF line endings on every platform
+        (out_dir / f"{stem}.excalidraw").write_bytes(json.dumps(excalidraw(boxes, arrows, labels), indent=1,
+                                                                 ensure_ascii=False).encode("utf-8"))
+        (out_dir / f"{stem}.svg").write_bytes(svg(boxes, arrows, labels).encode("utf-8"))
         png = out_dir / f"{stem}.png"
         render_png(out_dir / f"{stem}.svg", png, W, H)
         out[stem] = png

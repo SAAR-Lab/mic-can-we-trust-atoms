@@ -51,6 +51,9 @@ summary files and figures in [reports/final](reports/final). Intervals are 95 % 
 * Transfer: experimental images, F1 0.949 against 0.944 raw, error 0.25 px against 0.41 px. Wei,
   F1 0.53 against 0.29 raw (BM3D best at 0.69); the confidence still ranks failures (AUROC 0.98)
   but is no longer calibrated there.
+* Reproducibility: an independent rerun on Modal (NVIDIA L4) froze the same main track and the same
+  certified rule; tracks without in-run training are identical, learned ones within 0.0012 F1
+  ([reports/reproducibility](reports/reproducibility)).
 
 ## Layout
 

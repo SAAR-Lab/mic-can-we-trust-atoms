@@ -2,9 +2,10 @@
 
 This document explains the problem, the design of our solution, the reasons behind each choice,
 and the results of the final run on the official data (Kaggle, GPU). Section 6 gives the results
-and their interpretation, section 7 what the first run taught us, and section 8 the main
-conclusions. The summary files are in eports/final/\ and the figures in
-eports/final/figures/\.
+and their interpretation, section 7 what the first run taught us, section 8 the main conclusions
+and section 10 how to reproduce them, including an independent rerun on a second GPU platform.
+The summary files are in `reports/final/`, the figures in `reports/final/figures/` and the
+reproducibility evidence in `reports/reproducibility/`.
 
 ## 1. The problem
 
@@ -413,6 +414,10 @@ the final run:
    on in-domain data, and comes with a certified acceptance rule that keeps 98.7 percent of
    images with 1.2 percent failures. Out of domain it still ranks failures well but is no longer
    calibrated, which the domain guard partly flags.
+5. **The results do not depend on the machine.** An independent rerun of the development stage on
+   another GPU platform (Modal, NVIDIA L4) froze the same main track and the same certified rule;
+   every track without a network trained in the run gives identical F1, and the learned tracks
+   differ by at most 0.0012 F1, far inside the bootstrap intervals (`reports/reproducibility/`).
 
 ## 9. Limits
 

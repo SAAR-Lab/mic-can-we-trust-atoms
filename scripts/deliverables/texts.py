@@ -91,6 +91,7 @@ def notes(N) -> list[str]:
         "Our limits: we measure agreement with references, not physical positions. "
         + (f"On {N['wei_n']} real Wei images every method degrades, and the confidence still ranks failures but "
            "is no longer calibrated. " if N.get("wei_main_f1") is not None else "")
+        + ("An independent rerun on a second platform freezes the same choices. " if N.get("rerun_checked") else "")
         + "Everything is reproducible from our public repository. Thank you.",
     ]
 

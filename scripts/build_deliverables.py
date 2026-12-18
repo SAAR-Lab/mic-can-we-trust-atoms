@@ -133,10 +133,12 @@ def presenter_page(slides_pdf: Path, N: dict, out: Path) -> Path:
     for f in out.glob("slide-*.png"):  # pdftoppm pads page numbers (slide-01) when there are 10 or more
         f.rename(out / f"slide-{int(f.stem.split('-')[1])}.png")
     bold = re.compile(r"(?<![\w.])(\d(?:[\d.,]*\d)?\s*(?:percent|times|px|pixel|scenes|images)?)(?![\w])")
+    def mmss(t):
+        return f"{int(t // 60)}:{int(t % 60):02d}"
+
     rows, t0 = [], 0.0
     for k, note in enumerate(texts.notes(N)):
         t1 = t0 + len(note.split()) / 150.0 * 60
-        mmss = lambda t: f"{int(t // 60)}:{int(t % 60):02d}"
         rows.append([texts.SLIDE_TITLES[k], round(t1), f"{mmss(t0)}–{mmss(t1)}", bold.sub(r"<b>\1</b>", note),
                      texts.cues(N)[k]])
         t0 = t1
@@ -178,8 +180,11 @@ def main() -> None:
     # presenter material stays outside the repository: deck with speaker notes, notes pages, script, form answers
     a.helpers.mkdir(parents=True, exist_ok=True)
     deck.build(a.helpers / f"{STEM}_Presentation_with_Notes.pptx", N, figs, texts.notes(N))
-    recording_pdf(DOCS / f"{STEM}_Presentation.pdf", N, a.helpers / f"{STEM}_Presentation_with_Notes.pdf")
-    presenter_page(DOCS / f"{STEM}_Presentation.pdf", N, a.helpers / "presenter")
+    if shutil.which("pdftoppm"):
+        recording_pdf(DOCS / f"{STEM}_Presentation.pdf", N, a.helpers / f"{STEM}_Presentation_with_Notes.pdf")
+        presenter_page(DOCS / f"{STEM}_Presentation.pdf", N, a.helpers / "presenter")
+    else:
+        print("pdftoppm (poppler) not found: recording PDF and presenter page skipped")
     (a.helpers / f"{STEM}_2min_Pitch.md").write_text(texts.pitch_md(N), encoding="utf-8")
     miss = numbers.missing(N)
     (a.helpers / "SUBMISSION_FORM.md").write_text(texts.form_md(N, miss), encoding="utf-8")

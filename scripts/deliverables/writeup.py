@@ -241,9 +241,12 @@ def build(out: Path, N: dict, figs: dict) -> Path:
     heading(doc, "What the data do not establish, and how to reproduce")
     para(doc, ["Scores measure agreement with reference coordinates, not atomic positions. The ladder is not "
                "dose-calibrated; ten experimental images are one source; Wei shares labels in 64 groups. The "
-               "certified threshold holds only for scenes like the dev-calib scenes. ",
+               "certified rule covers only scenes like dev-calib. ",
                ("python -m trust118.run_all --stage all", True), " or the Kaggle / Colab notebook; tables: "
-               f"reports/{N['run_label']}/; details: SOLUTION.md. Data: ParticleLocSeg (Zenodo 10887716), "
+               f"reports/{N['run_label']}/"
+               + ("; rerun on a second GPU, same frozen choices: reports/reproducibility/"
+                  if N.get("rerun_checked") else "")
+               + "; details: SOLUTION.md. Data: ParticleLocSeg (Zenodo 10887716), "
                "Wei et al. (MDF), CC BY 4.0."])
     doc.core_properties.title = "Can we trust the atoms?"
     doc.core_properties.author = "SAAR Lab"
