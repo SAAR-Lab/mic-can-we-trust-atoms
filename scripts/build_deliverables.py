@@ -5,7 +5,7 @@
 
 Writes to docs/: the two Excalidraw method figures (.excalidraw, editable on excalidraw.com, plus .svg/.png), the
 pitch deck (PPTX + PDF, no speaker notes) and the two-page write-up (DOCX + PDF). Presenter material (the deck with
-speaker notes, a recording PDF with each slide above its script, the two-minute script and the form answers) goes to --helpers, docs/presenter/ by
+speaker notes, a recording PDF with each slide above its script, the two-minute script and the form answers) goes to --helpers, docs/ by
 default. Every number comes from the result files; anything missing is shown as "pending" and listed at the end,
 so rerun this after the full run.
 
@@ -153,10 +153,12 @@ def recording_pdf(slides_pdf: Path, N: dict, out: Path, width: int = 1920) -> Pa
 
 
 def presenter_page(slides_pdf: Path, N: dict, out: Path) -> Path:
-    """Full-screen presenter page (start.sh, or start.cmd on Windows): slide at 1440 × 810 top left (crop this in OBS), script on the
-    right, timer below. → / Space: next (the first press starts the timer), ←: back, R: reset."""
+    """Full-screen presenter page <STEM>_Presenter.html in `out`, opened by <STEM>_Presenter.cmd (Windows) or .sh:
+    slide at 1440 × 810 top left (crop this in OBS), script on the right, timer below. → / Space: next (the first
+    press starts the timer), ←: back, R: reset."""
     out.mkdir(parents=True, exist_ok=True)
-    slide_pngs(slides_pdf, out / "slide", 1440, 810)
+    name = f"{STEM}_Presenter"
+    slide_pngs(slides_pdf, out / f"{name}_slide", 1440, 810)
     bold = re.compile(r"(?<![\w.])(\d(?:[\d.,]*\d)?\s*(?:percent|times|px|pixel|scenes|images)?)(?![\w])")
     def mmss(t):
         return f"{int(t // 60)}:{int(t % 60):02d}"
@@ -169,19 +171,20 @@ def presenter_page(slides_pdf: Path, N: dict, out: Path) -> Path:
         t0 = t1
     html = (Path(__file__).parent / "deliverables" / "presenter_template.html").read_text(encoding="utf-8")
     html = (html.replace("__SLIDES__", json.dumps(rows, ensure_ascii=False, indent=1))
-            .replace("__TITLE__", "Can we trust the atoms").replace("__N__", str(len(rows))))
-    (out / "index.html").write_bytes(html.encode("utf-8"))
-    sh = out / "start.sh"
+            .replace("__TITLE__", "Can we trust the atoms").replace("__N__", str(len(rows)))
+            .replace('src="slide-1.png"', f'src="{name}_slide-1.png"').replace("`slide-${", f"`{name}_slide-${{"))
+    (out / f"{name}.html").write_bytes(html.encode("utf-8"))
+    sh = out / f"{name}.sh"
     sh.write_bytes(b'#!/usr/bin/env bash\n# Opens the presenter page full screen (quit: Alt+F4).\n'
                    b'cd "$(dirname "$0")"\n'
                    b'exec google-chrome --kiosk --new-window --user-data-dir=/tmp/atoms-presenter-profile \\\n'
-                   b'  --no-first-run --disable-translate "file://$PWD/index.html"\n')
+                   b'  --no-first-run --disable-translate "file://$PWD/' + name.encode() + b'.html"\n')
     sh.chmod(0o755)
     # Windows: the same page in Chrome kiosk mode (quit: Alt+F4)
-    (out / "start.cmd").write_bytes(
+    (out / f"{name}.cmd").write_bytes(
         b'@echo off\r\nrem Opens the presenter page full screen (quit: Alt+F4).\r\n'
         b'start "" chrome --kiosk --new-window --user-data-dir="%TEMP%\\atoms-presenter-profile" '
-        b'--no-first-run --disable-translate "%~dp0index.html"\r\n')
+        b'--no-first-run --disable-translate "%~dp0' + name.encode() + b'.html"\r\n')
     return out
 
 
@@ -191,8 +194,8 @@ def main() -> None:
                     help="the pipeline's results folder (default: results/, else reports/final, else the latest "
                          "reports/run*)")
     ap.add_argument("--data", type=Path, default=ROOT / "data", help="data folder (for the title image only)")
-    ap.add_argument("--helpers", type=Path, default=DOCS / "presenter",
-                    help="folder for the deck with notes, the script and the form answers (default: docs/presenter)")
+    ap.add_argument("--helpers", type=Path, default=DOCS,
+                    help="folder for the deck with notes, the script and the form answers (default: docs/)")
     a = ap.parse_args()
     if a.results is None:
         runs = sorted((ROOT / "reports").glob("run*"))
@@ -212,7 +215,7 @@ def main() -> None:
     deck.build(a.helpers / f"{STEM}_Presentation_with_Notes.pptx", N, figs, texts.notes(N))
     try:
         recording_pdf(DOCS / f"{STEM}_Presentation.pdf", N, a.helpers / f"{STEM}_Presentation_with_Notes.pdf")
-        presenter_page(DOCS / f"{STEM}_Presentation.pdf", N, a.helpers / "presenter_page")
+        presenter_page(DOCS / f"{STEM}_Presentation.pdf", N, a.helpers)
     except (RuntimeError, subprocess.CalledProcessError) as e:
         print(f"recording PDF and presenter page skipped: {e}")
     (a.helpers / f"{STEM}_2min_Pitch.md").write_bytes(texts.pitch_md(N).encode("utf-8"))
